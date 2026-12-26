@@ -1,0 +1,857 @@
+import { ref, computed, reactive, onMounted, onBeforeUnmount } from 'vue'
+
+let cached = null
+
+export function useAppState() {
+  if (cached) return cached
+  cached = createAppState()
+  return cached
+}
+
+function createAppState() {
+  const collapsed = ref(false)
+  const activeMenu = ref('models')
+  const tab = ref('models')
+  const online = ref(false)
+  const health = ref(null)
+  const healthError = ref('')
+  const lastCheck = ref('')
+  const models = ref([])
+  const refmods = ref([])
+  const loading = ref(false)
+  const error = ref('')
+  const query = ref('')
+  const selected = ref(null)
+  const detail = ref(null)
+  const detailLoading = ref(false)
+  const prompt = ref('')
+  const promptNeg = ref('')
+  const size = ref('736x1280')
+  const seconds = ref(5)
+  const steps = ref(20)
+  const seed = ref('')
+  const videoModel = ref('')
+  const videoCfg = ref('')
+  const videoFrames = ref('')
+  const videoSampler = ref('')
+  const videoAudio = ref('')
+  const videoPreview = ref('')
+  const videoCrf = ref('')
+  const videoPixFmt = ref('')
+  const videoCodec = ref('')
+  const videoPreset = ref('')
+  const videoWindowFrames = ref('')
+  const videoWindowOverlap = ref('')
+  const videoWindowBlend = ref('')
+  const videoWindowRope = ref('')
+  const videoFirstFrame = ref('')
+  const videoLastFrame = ref('')
+  const videoFirstFrameName = ref('')
+  const videoLastFrameName = ref('')
+  const videoFirstFrameFile = ref(null)
+  const videoLastFrameFile = ref(null)
+  const videoFirstFrameOssUrl = ref('')
+  const videoLastFrameOssUrl = ref('')
+  const videoRefMode = ref('refs')
+  const videoUploadOss = ref(true)
+  function setVideoRefMode(mode) { videoRefMode.value = mode; if (mode === 'frames') showVideoAdvanced.value = true }
+  function onFrameFile(ev, which) {
+    const file = Array.from(ev.target.files || [])[0]
+    if (!file) return
+    videoRefMode.value = 'frames'
+    const reader = new FileReader()
+    reader.onload = () => {
+      const data = String(reader.result || '')
+      if (which === 'first') { videoFirstFrame.value = data; videoFirstFrameName.value = file.name; videoFirstFrameFile.value = file; videoFirstFrameOssUrl.value = '' }
+      else { videoLastFrame.value = data; videoLastFrameName.value = file.name; videoLastFrameFile.value = file; videoLastFrameOssUrl.value = '' }
+    }
+    reader.readAsDataURL(file)
+    ev.target.value = ''
+  }
+  function clearFrame(which) {
+    if (which === 'first') { videoFirstFrame.value = ''; videoFirstFrameName.value = ''; videoFirstFrameFile.value = null; videoFirstFrameOssUrl.value = '' }
+    else { videoLastFrame.value = ''; videoLastFrameName.value = ''; videoLastFrameFile.value = null; videoLastFrameOssUrl.value = '' }
+  }
+  const videoKeyframeUntil = ref('')
+  const videoOptions = ref('')
+  const videoShots = ref('')
+  const videoPins = ref('')
+  const videoCustomJson = ref('')
+  const showVideoAdvanced = ref(false)
+  const refFiles = ref([])
+  const promptTextarea = ref(null)
+  const mentionOpen = ref(false)
+  const mentionQuery = ref('')
+  const mentionStart = ref(-1)
+  const mentionIndex = ref(0)
+  const promptResources = computed(() => {
+    const seen = new Set()
+    const all = [
+      ...refFiles.value.map((f, i) => ({ id: 'ref-' + i, label: f.name, kind: refKind(f), detail: 'Ref 参考文件', thumb: refKind(f) === 'image' ? (f.data || f.ossUrl || '') : '' })),
+      ...materials.value.map(m => ({ id: 'material-' + m.key, label: m.name, kind: materialKind(m), detail: '素材库', material: m, thumb: materialKind(m) === 'image' ? m.url : '' }))
+    ]
+    return all.filter(r => !seen.has(r.label) && seen.add(r.label))
+  })
+  const filteredMentionResources = computed(() => {
+    const q = mentionQuery.value.trim().toLowerCase()
+    return promptResources.value.filter(r => !q || r.label.toLowerCase().includes(q)).slice(0, 8)
+  })
+  const mentionedResources = computed(() => promptResources.value.filter(r => prompt.value.includes('@' + r.label)))
+  function updateMention() {
+    const el = promptTextarea.value
+    if (!el) return
+    const caret = el.selectionStart ?? prompt.value.length
+    const before = prompt.value.slice(0, caret)
+    const m = before.match(/(^|\s)@([^\s@]*)$/)
+    if (!m) { mentionOpen.value = false; return }
+    mentionStart.value = caret - m[0].length + (m[1] ? m[1].length : 0)
+    mentionQuery.value = m[2]
+    mentionIndex.value = 0
+    mentionOpen.value = true
+  }
+  function selectMention(resource) {
+    if (!resource) return
+    const el = promptTextarea.value
+    const caret = el?.selectionStart ?? prompt.value.length
+    const insert = '@' + resource.label + ' '
+    prompt.value = prompt.value.slice(0, mentionStart.value) + insert + prompt.value.slice(caret)
+    mentionOpen.value = false
+    requestAnimationFrame(() => {
+      el?.focus()
+      const pos = mentionStart.value + insert.length
+      el?.setSelectionRange(pos, pos)
+    })
+  }
+  function onPromptKeydown(ev) {
+    if (!mentionOpen.value || !filteredMentionResources.value.length) return
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); mentionIndex.value = (mentionIndex.value + 1) % filteredMentionResources.value.length }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); mentionIndex.value = (mentionIndex.value - 1 + filteredMentionResources.value.length) % filteredMentionResources.value.length }
+    else if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); selectMention(filteredMentionResources.value[mentionIndex.value]) }
+    else if (ev.key === 'Escape') { mentionOpen.value = false }
+  }
+  function removeMention(resource) {
+    prompt.value = prompt.value.split('@' + resource.label).join('').replace(/[ \t]{2,}/g, ' ')
+  }
+  const submitting = ref(false)
+  const submitError = ref('')
+  const submitResult = ref(null)
+  const jobs = ref([])
+  const jobsLoading = ref(false)
+  const jobsError = ref('')
+  const selectedJob = ref(null)
+  const jobDetail = ref(null)
+  const jobError = ref('')
+  const actionMsg = ref('')
+  const remixPrompt = ref('')
+  const remixSize = ref('')
+  const remixSeconds = ref('')
+  const remixSteps = ref('')
+  const remixSeed = ref('')
+  const remixing = ref(false)
+  const remixError = ref('')
+  const remixResult = ref(null)
+  const materials = ref([])
+  const materialsLoading = ref(false)
+  const materialsError = ref('')
+  const materialConfig = ref(null)
+  const materialQuery = ref('')
+  const materialUploading = ref(false)
+  const materialType = ref('all')
+  const imagePrompt = ref('')
+  const imageSize = ref('1024x1024')
+  const imageCount = ref(1)
+  const imageSteps = ref(20)
+  const imageCfg = ref('')
+  const imageSeed = ref('')
+  const imageFormat = ref('png')
+  const imageCompression = ref('')
+  const imageRefFiles = ref([])
+  const imageGenerating = ref(false)
+  const imageError = ref('')
+  const imageResults = ref([])
+  const editPrompt = ref('')
+  const editSize = ref('1216x1664')
+  const editCount = ref(1)
+  const editSteps = ref(20)
+  const editCfg = ref('')
+  const editSeed = ref('')
+  const editModel = ref('')
+  const editFormat = ref('png')
+  const editCompression = ref('')
+  const editMode = ref('multipart')
+  const editImageFiles = ref([])
+  const editRefFiles = ref([])
+  const editMaskFile = ref(null)
+  const editMaskInvert = ref(false)
+  const editMaskGrow = ref('')
+  const editMaskFeather = ref('')
+  const editDenoise = ref('')
+  const editOptions = ref('')
+  const editGenerating = ref(false)
+  const editError = ref('')
+  const editResults = ref([])
+  let timer = null
+
+  const menus = [
+    { key: 'models', label: '模型查询', icon: '◈' },
+    { key: 'generate', label: '视频生成', icon: '▶' },
+    { key: 'image', label: '图片生成', icon: '▣' },
+    { key: 'image-edit', label: '图片编辑', icon: '✎' },
+    { key: 'materials', label: '素材库', icon: '▦' },
+    { key: 'tasks', label: '任务管理', icon: '☰' },
+    { key: 'health', label: '服务状态', icon: '●' }
+  ]
+
+  async function api(path, opts) {
+    const r = await fetch(path, opts || {})
+    const t = await r.text()
+    let d
+    try { d = JSON.parse(t) } catch { d = t }
+    if (!r.ok) throw new Error((d && d.error && d.error.message) || ('HTTP ' + r.status))
+    return d
+  }
+
+  async function uploadFileToOss(file) {
+    try {
+      const d = await api('/api/materials/upload?name=' + encodeURIComponent(file.name) + '&type=' + encodeURIComponent(file.type || 'application/octet-stream'), { method: 'POST', body: file })
+      const url = (d.data && d.data.url) || d.url || ''
+      if (!url) throw new Error('OSS 上传未返回文件地址')
+      return url
+    } catch (e) { throw new Error('OSS 上传失败（' + file.name + '）：' + e.message) }
+  }
+
+  async function loadHealth() {
+    try {
+      health.value = await api('/health')
+      online.value = !!health.value.ok
+      healthError.value = ''
+    } catch (e) {
+      online.value = false
+      healthError.value = e.message
+    }
+    lastCheck.value = new Date().toLocaleTimeString('zh-CN', { hour12: false })
+  }
+
+  async function loadModels() {
+    loading.value = true
+    error.value = ''
+    try {
+      const pair = await Promise.all([api('/v1/models'), api('/v1/refmods')])
+      models.value = pair[0].data || []
+      refmods.value = pair[1].data || []
+    } catch (e) {
+      error.value = e.message
+    } finally {
+      loading.value = false
+    }
+  }
+
+  async function loadJobs() {
+    jobsLoading.value = true
+    jobsError.value = ''
+    try {
+      const d = await api('/v1/videos?limit=100&order=desc')
+      jobs.value = d.data || d.jobs || []
+    } catch (e) {
+      jobsError.value = e.message
+    } finally {
+      jobsLoading.value = false
+    }
+  }
+
+  function selectMenu(key) {
+    activeMenu.value = key
+    actionMsg.value = ''
+    if (key === 'models') loadModels()
+    if (key === 'materials' || key === 'generate') loadMaterials()
+    if (key === 'tasks') loadJobs()
+    if (key === 'health') loadHealth()
+  }
+
+  async function refreshAll() {
+    await Promise.all([loadHealth(), loadModels(), loadMaterials()])
+    if (activeMenu.value === 'tasks') await loadJobs()
+  }
+
+  async function openDetail(m) {
+    selected.value = m
+    detail.value = null
+    detailLoading.value = true
+    try {
+      detail.value = await api('/v1/models/' + encodeURIComponent(m.id))
+    } catch (e) {
+      detail.value = { error: e.message }
+    } finally {
+      detailLoading.value = false
+    }
+  }
+
+  function onRefFiles(ev) {
+    const files = Array.from(ev.target.files || [])
+    if (files.length) videoRefMode.value = 'refs'
+    files.forEach(file => {
+      const reader = new FileReader()
+      reader.onload = () => refFiles.value.push({ name: file.name, file, type: file.type, size: file.size, data: String(reader.result || ''), ossUrl: '', playing: false })
+      reader.readAsDataURL(file)
+    })
+    ev.target.value = ''
+  }
+
+  function refKind(f) {
+    const t = String((f && (f.type || (f.file && f.file.type))) || '').toLowerCase()
+    if (t.startsWith('image/')) return 'image'
+    if (t.startsWith('video/')) return 'video'
+    if (t.startsWith('audio/')) return 'audio'
+    const d = String((f && f.data) || '')
+    if (d.startsWith('data:image')) return 'image'
+    if (d.startsWith('data:video')) return 'video'
+    if (d.startsWith('data:audio')) return 'audio'
+    const n = String((f && f.name) || '').toLowerCase()
+    if (/\.(png|jpe?g|webp|gif|bmp|avif)$/.test(n)) return 'image'
+    if (/\.(mp4|mov|webm|mkv|avi)$/.test(n)) return 'video'
+    if (/\.(mp3|wav|m4a|aac|ogg|flac)$/.test(n)) return 'audio'
+    return 'other'
+  }
+  function toggleRefAudio(ev, f) {
+    const audio = ev.currentTarget.closest('article') && ev.currentTarget.closest('article').querySelector('audio[data-ref-audio]')
+    if (!audio) return
+    if (audio.paused) {
+      document.querySelectorAll('audio[data-ref-audio]').forEach(a => { if (a !== audio) a.pause() })
+      audio.play()
+    } else {
+      audio.pause()
+    }
+  }
+
+  function prepareMentionedPrompt() {
+    mentionedResources.value.forEach(r => {
+      if (r.material && !refFiles.value.some(f => f.ossUrl === r.material.url || f.name === r.label)) {
+        refFiles.value.push({ name: r.material.name, type: r.material.type, size: r.material.size, data: '', ossUrl: r.material.url, playing: false })
+      }
+    })
+    const counters = {}
+    const placeholderByLabel = new Map()
+    refFiles.value.forEach(f => {
+      const kind = refKind(f)
+      counters[kind] = (counters[kind] || 0) + 1
+      const name = kind === 'image' ? 'Picture' : kind === 'video' ? 'Video' : kind === 'audio' ? 'Audio' : 'Ref'
+      if (!placeholderByLabel.has(f.name)) placeholderByLabel.set(f.name, '<' + name + ' ' + counters[kind] + '>')
+    })
+    let text = prompt.value.trim()
+    ;[...placeholderByLabel.entries()].sort((a, b) => b[0].length - a[0].length).forEach(([label, placeholder]) => {
+      text = text.split('@' + label).join(placeholder)
+    })
+    return text
+  }
+
+  async function submitVideo() {
+    submitError.value = ''
+    submitResult.value = null
+    if (!prompt.value.trim()) { submitError.value = '请填写 Prompt 提示词'; return }
+    if (videoRefMode.value === 'frames' && mentionedResources.value.length) { submitError.value = 'Prompt 中 @ 引用的资源需要使用“普通引用 refs”模式，首尾帧模式不会提交这些引用'; return }
+    const payload = { prompt: videoRefMode.value === 'refs' ? prepareMentionedPrompt() : prompt.value.trim(), size: size.value, seconds: Number(seconds.value), steps: Number(steps.value) }
+    try {
+      if (promptNeg.value.trim()) payload.prompt_neg = promptNeg.value.trim()
+      if (seed.value !== '' && seed.value !== null) payload.seed = Number(seed.value)
+      const num = (key, val, integer) => {
+        if (val === '' || val === null || val === undefined) return
+        const n = Number(val)
+        if (!Number.isFinite(n)) throw new Error(key + ' 必须是数字')
+        payload[key] = integer ? Math.trunc(n) : n
+      }
+      const str = (key, val) => { if (String(val || '').trim()) payload[key] = String(val).trim() }
+      str('model', videoModel.value)
+      num('cfg', videoCfg.value)
+      num('frames', videoFrames.value, true)
+      if (payload.frames !== undefined) delete payload.seconds
+      str('sampler', videoSampler.value)
+      str('audio', videoAudio.value)
+      if (String(videoPreview.value).trim()) {
+        const p = String(videoPreview.value).trim()
+        payload.preview = p === 'true' ? true : p === 'false' ? false : p
+      }
+      num('crf', videoCrf.value, true)
+      str('pix_fmt', videoPixFmt.value)
+      str('video_codec', videoCodec.value)
+      str('video_preset', videoPreset.value)
+      num('window_frames', videoWindowFrames.value, true)
+      num('window_overlap', videoWindowOverlap.value, true)
+      num('window_blend', videoWindowBlend.value)
+      if (String(videoWindowRope.value).trim()) {
+        const r = String(videoWindowRope.value).trim()
+        payload.window_rope = Number.isFinite(Number(r)) ? Number(r) : r
+      }
+      if (videoRefMode.value === 'frames') { str('first_frame', videoFirstFrame.value); str('last_frame', videoLastFrame.value) } else { delete payload.first_frame; delete payload.last_frame }
+      num('keyframe_until', videoKeyframeUntil.value)
+      const opts = videoOptions.value.split(/\n+/).map(s => s.trim()).filter(Boolean)
+      if (opts.length) payload.options = opts
+      if (videoShots.value.trim()) {
+        const shots = JSON.parse(videoShots.value)
+        if (!Array.isArray(shots)) throw new Error('shots 必须是 JSON 数组')
+        payload.shots = shots
+      }
+      if (videoPins.value.trim()) payload.pins = JSON.parse(videoPins.value)
+      if (videoCustomJson.value.trim()) {
+        const custom = JSON.parse(videoCustomJson.value)
+        if (!custom || Array.isArray(custom) || typeof custom !== 'object') throw new Error('自定义 JSON 必须是对象')
+        Object.assign(payload, custom)
+      }
+      const refs = videoRefMode.value === 'refs' ? refFiles.value.map(f => f.data || f.ossUrl).filter(Boolean) : []
+      if (refs.length) payload.refs = refs
+      else if (videoRefMode.value === 'frames') delete payload.refs
+    } catch (e) {
+      submitError.value = '参数格式错误：' + e.message
+      return
+    }
+    submitting.value = true
+    try {
+      const refFileItems = videoRefMode.value === 'refs' ? refFiles.value.filter(f => f.file) : []
+      const frameFiles = videoRefMode.value === 'frames' ? [['first_frame', videoFirstFrameFile.value, videoFirstFrameOssUrl], ['last_frame', videoLastFrameFile.value, videoLastFrameOssUrl]] : []
+      const hasLocalFiles = refFileItems.length > 0 || frameFiles.some(item => item[1])
+      const kindOf = (type, name, data) => {
+        const t = String(type || '').toLowerCase()
+        if (t.startsWith('video/')) return 'video'
+        if (t.startsWith('audio/')) return 'audio'
+        if (t.startsWith('image/')) return 'image'
+        const m = String(data || '').match(/^data:([^;,]+)/i)
+        if (m) return kindOf(m[1], '', '')
+        const x = String(name || data || '').toLowerCase()
+        if (/\.(mp4|mov|webm|mkv|avi)(\?|:|$)/.test(x)) return 'video'
+        if (/\.(mp3|wav|m4a|aac|ogg|flac)(\?|:|$)/.test(x)) return 'audio'
+        if (/\.(png|jpe?g|webp|gif|bmp|avif)(\?|:|$)/.test(x)) return 'image'
+        return 'other'
+      }
+      let videoCount = Array.isArray(payload.videos) ? payload.videos.length : 0
+      let audioCount = Array.isArray(payload.audios) ? payload.audios.length : 0
+      if (videoRefMode.value === 'refs') {
+        const kinds = []
+        refFiles.value.forEach(f => kinds.push(kindOf(f.type || (f.file && f.file.type), f.name, f.data)))
+        if (!refFiles.value.length && Array.isArray(payload.refs)) payload.refs.forEach(v => kinds.push(kindOf('', '', typeof v === 'string' ? v : (v && v.data) || '')))
+        videoCount += kinds.filter(k => k === 'video').length
+        audioCount += kinds.filter(k => k === 'audio').length
+      }
+      if (videoCount > 16) throw new Error('客户端校验：视频引用最多 16 个，当前 ' + videoCount + ' 个')
+      if (audioCount > 16) throw new Error('客户端校验：独立音频引用最多 16 个，当前 ' + audioCount + ' 个')
+      const MAX_BODY = 256 * 1024 * 1024
+      let estimatedBytes
+      if (!hasLocalFiles) {
+        estimatedBytes = new Blob([JSON.stringify(payload)]).size
+      } else {
+        estimatedBytes = 4096
+        Object.entries(payload).forEach(([k, v]) => {
+          if (['refs', 'videos', 'first_frame', 'last_frame'].includes(k) || v === undefined || v === null) return
+          estimatedBytes += k.length + 128 + (typeof v === 'string' ? v.length : JSON.stringify(v).length)
+        })
+        if (Array.isArray(payload.videos)) payload.videos.forEach(v => { estimatedBytes += 128 + (typeof v === 'string' ? v.length : JSON.stringify(v).length) })
+        if (videoRefMode.value === 'refs') {
+          refFileItems.forEach(f => { estimatedBytes += f.file.size + f.name.length + 256 })
+          refFiles.value.filter(f => !f.file && (f.data || f.ossUrl)).forEach(f => { estimatedBytes += (f.data || f.ossUrl).length + 128 })
+          if (!refFiles.value.length && Array.isArray(payload.refs)) payload.refs.forEach(v => { estimatedBytes += 128 + (typeof v === 'string' ? v.length : JSON.stringify(v).length) })
+        }
+        frameFiles.forEach(([k, file]) => { estimatedBytes += file ? file.size + file.name.length + 256 : (payload[k] ? String(payload[k]).length + 128 : 0) })
+      }
+      if (estimatedBytes > MAX_BODY) throw new Error('客户端校验：请求体估算 ' + (estimatedBytes / 1024 / 1024).toFixed(1) + ' MiB，超过默认上限 256 MiB；请减少引用文件或压缩后再提交')
+      let d
+      if (hasLocalFiles) {
+        if (videoUploadOss.value) {
+          for (const f of refFileItems) if (!f.ossUrl) f.ossUrl = await uploadFileToOss(f.file)
+          for (const item of frameFiles) if (item[1] && !item[2].value) item[2].value = await uploadFileToOss(item[1])
+        }
+        const form = new FormData()
+        Object.entries(payload).forEach(([k, v]) => {
+          if (['refs', 'videos', 'first_frame', 'last_frame'].includes(k) || v === undefined || v === null) return
+          if (k === 'options' && Array.isArray(v)) v.forEach(o => form.append('options', o))
+          else form.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v))
+        })
+        if (Array.isArray(payload.videos)) payload.videos.forEach(v => form.append('video', typeof v === 'string' ? v : JSON.stringify(v)))
+        refFileItems.forEach(f => form.append('ref', f.file, f.name))
+        if (videoRefMode.value === 'refs') {
+          refFiles.value.filter(f => !f.file && (f.data || f.ossUrl)).forEach(f => form.append('ref', f.data || f.ossUrl))
+          if (!refFiles.value.length && Array.isArray(payload.refs)) payload.refs.forEach(v => form.append('ref', typeof v === 'string' ? v : JSON.stringify(v)))
+        }
+        frameFiles.forEach(([k, file]) => { if (file) form.append(k, file, file.name); else if (payload[k]) form.append(k, payload[k]) })
+        d = await api('/v1/videos', { method: 'POST', body: form })
+      } else {
+        d = await api('/v1/videos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      }
+      submitResult.value = d
+      actionMsg.value = '任务已提交：' + (d.id || d.job_id || '')
+      await loadJobs()
+      selectMenu('tasks')
+      if (d.id || d.job_id) openJob(d.id || d.job_id)
+    } catch (e) {
+      submitError.value = e.message
+    } finally {
+      submitting.value = false
+    }
+  }
+
+  function jobId(j) { return j && (j.id || j.job_id) }
+  function jobStatus(j) { return (j && (j.status || j.state)) || '-' }
+
+  async function openJob(id) {
+    if (!id) return
+    const changed = selectedJob.value !== id
+    selectedJob.value = id
+    jobError.value = ''
+    try {
+      jobDetail.value = await api('/v1/videos/' + encodeURIComponent(id))
+      if (changed) {
+        remixPrompt.value = jobDetail.value?.prompt || ''
+        remixSize.value = jobDetail.value?.size || ''
+        remixSeconds.value = jobDetail.value?.seconds ?? ''
+        remixSteps.value = jobDetail.value?.steps ?? ''
+        remixSeed.value = jobDetail.value?.seed ?? ''
+        remixError.value = ''
+        remixResult.value = null
+      }
+    } catch (e) {
+      jobError.value = e.message
+    }
+  }
+
+  async function deleteJob(id) {
+    if (!id) return
+    jobError.value = ''
+    try {
+      await api('/v1/videos/' + encodeURIComponent(id), { method: 'DELETE' })
+      actionMsg.value = '已删除任务 ' + id
+      if (selectedJob.value === id) { selectedJob.value = null; jobDetail.value = null }
+      await loadJobs()
+    } catch (e) {
+      jobError.value = e.message
+    }
+  }
+
+  async function remixJob() {
+    if (!selectedJob.value || remixing.value) return
+    remixError.value = ''
+    remixResult.value = null
+    if (!remixPrompt.value.trim()) { remixError.value = '请填写 Remix Prompt 提示词'; return }
+    const payload = { prompt: remixPrompt.value.trim() }
+    if (String(remixSize.value).trim()) payload.size = String(remixSize.value).trim()
+    const num = (key, val, integer) => {
+      if (val === '' || val === null || val === undefined) return
+      const n = Number(val)
+      if (!Number.isFinite(n)) throw new Error(key + ' 必须是数字')
+      payload[key] = integer ? Math.trunc(n) : n
+    }
+    remixing.value = true
+    try {
+      num('seconds', remixSeconds.value)
+      num('steps', remixSteps.value, true)
+      num('seed', remixSeed.value, true)
+      const sourceId = selectedJob.value
+      const d = await api('/v1/videos/' + encodeURIComponent(sourceId) + '/remix', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      remixResult.value = d
+      actionMsg.value = 'Remix 任务已提交：' + (d.id || d.job_id || '')
+      await loadJobs()
+      if (d.id || d.job_id) await openJob(d.id || d.job_id)
+    } catch (e) {
+      remixError.value = e.message
+    } finally {
+      remixing.value = false
+    }
+  }
+
+  async function freeVram() {
+    actionMsg.value = ''
+    try {
+      const d = await api('/free', { method: 'POST' })
+      actionMsg.value = '已请求释放显存：' + JSON.stringify(d)
+      await loadHealth()
+    } catch (e) {
+      actionMsg.value = e.message
+    }
+  }
+
+  async function loadMaterials() {
+    materialsLoading.value = true
+    materialsError.value = ''
+    try {
+      materialConfig.value = await api('/api/materials/config')
+      const d = await api('/api/materials')
+      materials.value = d.data || []
+      materialConfig.value = d
+    } catch (e) {
+      materialsError.value = e.message
+    } finally {
+      materialsLoading.value = false
+    }
+  }
+
+  async function uploadMaterials(ev) {
+    const files = Array.from(ev.target.files || [])
+    ev.target.value = ''
+    if (!files.length) return
+    materialUploading.value = true
+    materialsError.value = ''
+    try {
+      for (const file of files) {
+        await api('/api/materials/upload?name=' + encodeURIComponent(file.name) + '&type=' + encodeURIComponent(file.type || 'application/octet-stream'), { method: 'POST', body: file })
+      }
+      actionMsg.value = '已上传 ' + files.length + ' 个素材到 OSS 素材库'
+      await loadMaterials()
+    } catch (e) {
+      materialsError.value = e.message
+    } finally {
+      materialUploading.value = false
+    }
+  }
+
+  async function deleteMaterial(m) {
+    if (!window.confirm('确定从 OSS 素材库删除「' + m.name + '」吗？此操作不可恢复。')) return
+    materialsError.value = ''
+    try {
+      await api('/api/materials?key=' + encodeURIComponent(m.key), { method: 'DELETE' })
+      actionMsg.value = '已删除素材：' + m.name
+      await loadMaterials()
+    } catch (e) {
+      materialsError.value = e.message
+    }
+  }
+
+  async function copyMaterialUrl(m) {
+    try {
+      await navigator.clipboard.writeText(m.url)
+      actionMsg.value = '已复制素材地址：' + m.name
+    } catch (e) {
+      window.prompt('复制素材地址', m.url)
+    }
+  }
+
+  async function useMaterialAsRef(m) {
+    materialsError.value = ''
+    try {
+      const r = await fetch(m.url)
+      if (!r.ok) throw new Error('下载素材失败：HTTP ' + r.status)
+      const blob = await r.blob()
+      const data = await new Promise((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result || ''))
+        reader.onerror = () => reject(new Error('读取素材失败'))
+        reader.readAsDataURL(blob)
+      })
+      videoRefMode.value = 'refs'
+      refFiles.value.push({ name: m.name, type: m.type, size: m.size, data, ossUrl: m.url, playing: false })
+      selectMenu('generate')
+      actionMsg.value = '已将素材加入 Ref 参考文件：' + m.name
+    } catch (e) {
+      materialsError.value = '无法将该素材转为 Ref（可能是 CDN 跨域限制）：' + e.message
+    }
+  }
+
+  function onImageRefFiles(ev) {
+    const files = Array.from(ev.target.files || [])
+    files.forEach(file => {
+      const reader = new FileReader()
+      reader.onload = () => imageRefFiles.value.push({ name: file.name, data: String(reader.result || '') })
+      reader.readAsDataURL(file)
+    })
+    ev.target.value = ''
+  }
+
+  async function generateImage() {
+    imageError.value = ''
+    if (!imagePrompt.value.trim()) { imageError.value = '请填写图片 Prompt 提示词'; return }
+    if (!/^\d+x\d+$/.test(String(imageSize.value).trim())) { imageError.value = '画面尺寸格式应为 1216x1664（宽x高）'; return }
+    imageSize.value = String(imageSize.value).trim()
+    imageCount.value = Math.min(10, Math.max(1, Number(imageCount.value) || 1))
+    const payload = {
+      prompt: imagePrompt.value.trim(),
+      size: imageSize.value,
+      n: Number(imageCount.value),
+      steps: Number(imageSteps.value),
+      output_format: imageFormat.value,
+      response_format: 'b64_json'
+    }
+    if (imageCfg.value !== '' && imageCfg.value !== null) payload.cfg = Number(imageCfg.value)
+    if (imageSeed.value !== '' && imageSeed.value !== null) payload.seed = Number(imageSeed.value)
+    if (imageCompression.value !== '' && imageCompression.value !== null) payload.output_compression = Math.min(100, Math.max(0, Number(imageCompression.value)))
+    if (imageRefFiles.value.length) payload.refs = imageRefFiles.value.map(f => f.data)
+    imageGenerating.value = true
+    try {
+      const d = await api('/v1/images/generations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      const items = d.data || d.images || []
+      imageResults.value = items.map((item, i) => ({
+        id: Date.now() + '-' + i,
+        src: item.url || (item.b64_json ? 'data:image/' + imageFormat.value + ';base64,' + item.b64_json : ''),
+        revisedPrompt: item.revised_prompt || ''
+      })).filter(item => item.src)
+      if (!imageResults.value.length) throw new Error('接口未返回图片数据：' + JSON.stringify(d).slice(0, 300))
+      actionMsg.value = '图片生成完成：' + imageResults.value.length + ' 张'
+    } catch (e) {
+      imageError.value = e.message
+    } finally {
+      imageGenerating.value = false
+    }
+  }
+
+  function readEditFiles(ev, target) {
+    const files = Array.from(ev.target.files || [])
+    files.forEach(file => {
+      const reader = new FileReader()
+      reader.onload = () => target.value.push({ name: file.name, file, data: String(reader.result || '') })
+      reader.readAsDataURL(file)
+    })
+    ev.target.value = ''
+  }
+  function onEditImageFiles(ev) { readEditFiles(ev, editImageFiles) }
+  function onEditRefFiles(ev) { readEditFiles(ev, editRefFiles) }
+  function onEditMaskFile(ev) {
+    const file = (ev.target.files || [])[0]
+    ev.target.value = ''
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => { editMaskFile.value = { name: file.name, file, data: String(reader.result || '') } }
+    reader.readAsDataURL(file)
+  }
+  async function editImage() {
+    editError.value = ''
+    if (!editPrompt.value.trim()) { editError.value = '请填写图片编辑 Prompt 提示词'; return }
+    if (!editImageFiles.value.length && !editRefFiles.value.length) { editError.value = '请至少上传一张 image 待编辑图片（或 ref 参考图）'; return }
+    if (!/^\d+x\d+$/.test(String(editSize.value).trim())) { editError.value = '画面尺寸格式应为 1216x1664（宽x高）'; return }
+    editSize.value = String(editSize.value).trim()
+    editCount.value = Math.min(10, Math.max(1, Number(editCount.value) || 1))
+    const optionsParts = []
+    if (editOptions.value.trim()) optionsParts.push(editOptions.value.trim())
+    if (editDenoise.value !== '' && editDenoise.value !== null) optionsParts.push('denoise=' + Number(editDenoise.value))
+    const options = optionsParts.join(',')
+    editGenerating.value = true
+    try {
+      let d
+      if (editMode.value === 'multipart') {
+        const form = new FormData()
+        editImageFiles.value.forEach(f => form.append(editImageFiles.value.length > 1 ? 'image[]' : 'image', f.file, f.name))
+        editRefFiles.value.forEach(f => form.append(editRefFiles.value.length > 1 ? 'ref[]' : 'ref', f.file, f.name))
+        if (editMaskFile.value) form.append('mask', editMaskFile.value.file, editMaskFile.value.name)
+        form.append('prompt', editPrompt.value.trim())
+        form.append('size', editSize.value)
+        form.append('n', String(Number(editCount.value)))
+        form.append('steps', String(Number(editSteps.value)))
+        form.append('output_format', editFormat.value)
+        form.append('response_format', 'b64_json')
+        if (editModel.value.trim()) form.append('model', editModel.value.trim())
+        if (editCfg.value !== '' && editCfg.value !== null) form.append('cfg', String(Number(editCfg.value)))
+        if (editSeed.value !== '' && editSeed.value !== null) form.append('seed', String(Number(editSeed.value)))
+        if (editCompression.value !== '' && editCompression.value !== null) form.append('output_compression', String(Math.min(100, Math.max(0, Number(editCompression.value)))))
+        if (editMaskFile.value && editMaskInvert.value) form.append('mask_invert', 'true')
+        if (editMaskGrow.value !== '' && editMaskGrow.value !== null) form.append('mask_grow', String(Math.min(256, Math.max(0, Number(editMaskGrow.value)))))
+        if (editMaskFeather.value !== '' && editMaskFeather.value !== null) form.append('mask_feather', String(Math.min(256, Math.max(0, Number(editMaskFeather.value)))))
+        if (options) form.append('options', options)
+        d = await api('/v1/images/edits', { method: 'POST', body: form })
+      } else {
+        const payload = { prompt: editPrompt.value.trim(), size: editSize.value, n: Number(editCount.value), steps: Number(editSteps.value), output_format: editFormat.value, response_format: 'b64_json' }
+        if (editImageFiles.value.length === 1) payload.image = editImageFiles.value[0].data
+        else if (editImageFiles.value.length > 1) payload.images = editImageFiles.value.map(f => f.data)
+        if (editRefFiles.value.length) payload.refs = editRefFiles.value.map(f => f.data)
+        if (editMaskFile.value) payload.mask = editMaskFile.value.data
+        if (editMaskFile.value && editMaskInvert.value) payload.mask_invert = true
+        if (editMaskGrow.value !== '' && editMaskGrow.value !== null) payload.mask_grow = Math.min(256, Math.max(0, Number(editMaskGrow.value)))
+        if (editMaskFeather.value !== '' && editMaskFeather.value !== null) payload.mask_feather = Math.min(256, Math.max(0, Number(editMaskFeather.value)))
+        if (editModel.value.trim()) payload.model = editModel.value.trim()
+        if (editCfg.value !== '' && editCfg.value !== null) payload.cfg = Number(editCfg.value)
+        if (editSeed.value !== '' && editSeed.value !== null) payload.seed = Number(editSeed.value)
+        if (editCompression.value !== '' && editCompression.value !== null) payload.output_compression = Math.min(100, Math.max(0, Number(editCompression.value)))
+        if (options) payload.options = options
+        d = await api('/v1/images/edits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+      }
+      const items = d.data || d.images || []
+      editResults.value = items.map((item, i) => ({ id: Date.now() + '-' + i, src: item.url || (item.b64_json ? 'data:image/' + editFormat.value + ';base64,' + item.b64_json : ''), revisedPrompt: item.revised_prompt || '' })).filter(item => item.src)
+      if (!editResults.value.length) throw new Error('接口未返回图片数据：' + JSON.stringify(d).slice(0, 300))
+      actionMsg.value = '图片编辑完成：' + editResults.value.length + ' 张'
+    } catch (e) {
+      editError.value = e.message
+    } finally {
+      editGenerating.value = false
+    }
+  }
+
+  async function uploadImageResultToOss(item) {
+    if (!item || !item.src || item.uploading) return
+    item.uploading = true
+    item.ossError = ''
+    try {
+      const blob = await (await fetch(item.src)).blob()
+      const ext = imageFormat.value === 'jpeg' ? 'jpg' : imageFormat.value
+      const name = 'generated-' + new Date().toISOString().replace(/[:.]/g, '-') + '-' + item.id + '.' + ext
+      const type = blob.type || ('image/' + imageFormat.value)
+      const d = await api('/api/materials/upload?name=' + encodeURIComponent(name) + '&type=' + encodeURIComponent(type), { method: 'POST', body: blob })
+      item.ossUrl = (d.data && d.data.url) || d.url || ''
+      if (!item.ossUrl) throw new Error('OSS 上传未返回图片地址')
+      actionMsg.value = '已上传生成图片到 OSS 素材库：' + name
+    } catch (e) {
+      item.ossError = e.message
+    } finally {
+      item.uploading = false
+    }
+  }
+
+  async function copyImageOssUrl(item) {
+    if (!item || !item.ossUrl) return
+    try {
+      await navigator.clipboard.writeText(item.ossUrl)
+      actionMsg.value = '已复制 OSS 图片地址'
+    } catch (e) {
+      window.prompt('复制 OSS 图片地址', item.ossUrl)
+    }
+  }
+
+  function materialKind(m) {
+    const t = String(m.type || '')
+    if (t.startsWith('image/')) return 'image'
+    if (t.startsWith('video/')) return 'video'
+    if (t.startsWith('audio/')) return 'audio'
+    return 'other'
+  }
+
+  function formatMaterialDate(s) {
+    return s ? new Date(s).toLocaleString('zh-CN', { hour12: false }) : '-'
+  }
+
+  const filteredMaterials = computed(() => {
+    const q = materialQuery.value.trim().toLowerCase()
+    return materials.value.filter(m => {
+      if (materialType.value !== 'all' && materialKind(m) !== materialType.value) return false
+      return !q || JSON.stringify(m).toLowerCase().includes(q)
+    })
+  })
+
+  const filteredModels = computed(() => {
+    const q = query.value.trim().toLowerCase()
+    if (!q) return models.value
+    return models.value.filter(m => JSON.stringify(m).toLowerCase().includes(q))
+  })
+  const vramPct = computed(() => {
+    if (!health.value || !health.value.vram_total_mb) return 0
+    return Math.round((1 - health.value.vram_free_mb / health.value.vram_total_mb) * 100)
+  })
+  const loadedModel = computed(() => (models.value[0] && models.value[0].id) || '未探测到模型')
+  const detailJson = computed(() => JSON.stringify(detail.value || selected.value || {}, null, 2))
+  const healthJson = computed(() => JSON.stringify(health.value || {}, null, 2))
+  const jobJson = computed(() => JSON.stringify(jobDetail.value || {}, null, 2))
+  const jobDone = computed(() => ['completed', 'succeeded', 'success'].includes(String(jobStatus(jobDetail.value)).toLowerCase()))
+  const jobRunning = computed(() => ['in_progress', 'running', 'queued'].includes(String(jobStatus(jobDetail.value)).toLowerCase()))
+
+  function formatBytes(n) {
+    if (!n && n !== 0) return '-'
+    const u = ['B', 'KB', 'MB', 'GB', 'TB']
+    let i = 0
+    while (n >= 1024 && i < u.length - 1) { n /= 1024; i++ }
+    return n.toFixed(i ? 2 : 0) + ' ' + u[i]
+  }
+  function formatMb(n) { return n == null ? '-' : (n / 1024).toFixed(1) + ' GB' }
+  function formatDate(sec) { return sec ? new Date(sec * 1000).toLocaleString('zh-CN', { hour12: false }) : '-' }
+  function capList(m) { return Object.entries(m.capabilities || {}).filter(pair => pair[1]).map(pair => pair[0]) }
+
+  onMounted(() => {
+    refreshAll()
+    timer = setInterval(() => {
+      loadHealth()
+      if (activeMenu.value === 'tasks') loadJobs()
+      if (activeMenu.value === 'tasks' && selectedJob.value) openJob(selectedJob.value)
+    }, 5000)
+  })
+  onBeforeUnmount(() => clearInterval(timer))
+  return reactive({ collapsed, activeMenu, tab, online, health, healthError, lastCheck, models, refmods, loading, error, query, selected, detail, detailLoading, prompt, promptNeg, size, seconds, steps, seed, videoModel, videoCfg, videoFrames, videoSampler, videoAudio, videoPreview, videoCrf, videoPixFmt, videoCodec, videoPreset, videoWindowFrames, videoWindowOverlap, videoWindowBlend, videoWindowRope, videoFirstFrame, videoLastFrame, videoFirstFrameName, videoLastFrameName, videoFirstFrameFile, videoLastFrameFile, videoFirstFrameOssUrl, videoLastFrameOssUrl, videoRefMode, videoUploadOss, setVideoRefMode, onFrameFile, clearFrame, videoKeyframeUntil, videoOptions, videoShots, videoPins, videoCustomJson, showVideoAdvanced, refFiles, promptTextarea, mentionOpen, mentionQuery, mentionStart, mentionIndex, promptResources, filteredMentionResources, mentionedResources, updateMention, selectMention, onPromptKeydown, removeMention, submitting, submitError, submitResult, jobs, jobsLoading, jobsError, selectedJob, jobDetail, jobError, actionMsg, remixPrompt, remixSize, remixSeconds, remixSteps, remixSeed, remixing, remixError, remixResult, materials, materialsLoading, materialsError, materialConfig, materialQuery, materialUploading, materialType, imagePrompt, imageSize, imageCount, imageSteps, imageCfg, imageSeed, imageFormat, imageCompression, imageRefFiles, imageGenerating, imageError, imageResults, editPrompt, editSize, editCount, editSteps, editCfg, editSeed, editModel, editFormat, editCompression, editMode, editImageFiles, editRefFiles, editMaskFile, editMaskInvert, editMaskGrow, editMaskFeather, editDenoise, editOptions, editGenerating, editError, editResults, menus, api, uploadFileToOss, loadHealth, loadModels, loadJobs, selectMenu, refreshAll, openDetail, onRefFiles, refKind, toggleRefAudio, prepareMentionedPrompt, submitVideo, jobId, jobStatus, openJob, deleteJob, remixJob, freeVram, loadMaterials, uploadMaterials, deleteMaterial, copyMaterialUrl, useMaterialAsRef, onImageRefFiles, generateImage, readEditFiles, onEditImageFiles, onEditRefFiles, onEditMaskFile, editImage, uploadImageResultToOss, copyImageOssUrl, materialKind, formatMaterialDate, filteredMaterials, filteredModels, vramPct, loadedModel, detailJson, healthJson, jobJson, jobDone, jobRunning, formatBytes, formatMb, formatDate, capList })
+}
