@@ -71,6 +71,55 @@ const videoPins = ref('')
 const videoCustomJson = ref('')
 const showVideoAdvanced = ref(false)
 const refFiles = ref([])
+const promptTextarea = ref(null)
+const mentionOpen = ref(false)
+const mentionQuery = ref('')
+const mentionStart = ref(-1)
+const mentionIndex = ref(0)
+const promptResources = computed(() => [
+  ...refFiles.value.map((f, i) => ({ id: 'ref-' + i, label: f.name, kind: refKind(f), detail: 'Ref 参考文件', thumb: refKind(f) === 'image' ? f.data : '' })),
+  ...materials.value.map(m => ({ id: 'material-' + m.key, label: m.name, kind: materialKind(m), detail: '素材库', thumb: materialKind(m) === 'image' ? m.url : '' }))
+])
+const filteredMentionResources = computed(() => {
+  const q = mentionQuery.value.trim().toLowerCase()
+  return promptResources.value.filter(r => !q || r.label.toLowerCase().includes(q)).slice(0, 8)
+})
+const mentionedResources = computed(() => promptResources.value.filter(r => prompt.value.includes('@' + r.label)))
+function updateMention() {
+  const el = promptTextarea.value
+  if (!el) return
+  const caret = el.selectionStart ?? prompt.value.length
+  const before = prompt.value.slice(0, caret)
+  const m = before.match(/(^|\s)@([^\s@]*)$/)
+  if (!m) { mentionOpen.value = false; return }
+  mentionStart.value = caret - m[0].length + (m[1] ? m[1].length : 0)
+  mentionQuery.value = m[2]
+  mentionIndex.value = 0
+  mentionOpen.value = true
+}
+function selectMention(resource) {
+  if (!resource) return
+  const el = promptTextarea.value
+  const caret = el?.selectionStart ?? prompt.value.length
+  const insert = '@' + resource.label + ' '
+  prompt.value = prompt.value.slice(0, mentionStart.value) + insert + prompt.value.slice(caret)
+  mentionOpen.value = false
+  requestAnimationFrame(() => {
+    el?.focus()
+    const pos = mentionStart.value + insert.length
+    el?.setSelectionRange(pos, pos)
+  })
+}
+function onPromptKeydown(ev) {
+  if (!mentionOpen.value || !filteredMentionResources.value.length) return
+  if (ev.key === 'ArrowDown') { ev.preventDefault(); mentionIndex.value = (mentionIndex.value + 1) % filteredMentionResources.value.length }
+  else if (ev.key === 'ArrowUp') { ev.preventDefault(); mentionIndex.value = (mentionIndex.value - 1 + filteredMentionResources.value.length) % filteredMentionResources.value.length }
+  else if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); selectMention(filteredMentionResources.value[mentionIndex.value]) }
+  else if (ev.key === 'Escape') { mentionOpen.value = false }
+}
+function removeMention(resource) {
+  prompt.value = prompt.value.split('@' + resource.label).join('').replace(/[ \t]{2,}/g, ' ')
+}
 const submitting = ref(false)
 const submitError = ref('')
 const submitResult = ref(null)
@@ -842,7 +891,7 @@ onBeforeUnmount(() => clearInterval(timer))
       <template v-else-if='activeMenu === "generate"'>
         <header class='page-head'><div><h1>视频生成</h1><p>提交异步视频任务，提交后自动跳转到任务管理查看进度。</p><div class='endpoints'><code>POST /v1/videos</code></div></div></header>
         <section class='panel'>
-          <label class='field'><span>Prompt 提示词 *</span><textarea v-model='prompt' rows='5' placeholder='A red panda walks through a bamboo forest, cinematic light'></textarea></label>
+          <div class='field'><span>Prompt 提示词 * <small class='muted'>输入 @ 可引用 Ref 参考文件 / 素材库资源，↑↓ 选择，Enter 确认</small></span><div style='position:relative'><textarea ref='promptTextarea' v-model='prompt' rows='5' placeholder='A red panda walks through a bamboo forest, cinematic light（输入 @ 引用资源）' @input='updateMention' @click='updateMention' @keyup='updateMention' @keydown='onPromptKeydown' @blur='mentionOpen = false'></textarea><div v-if='mentionOpen' style='position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:30;background:#fff;border:1px solid #dbe3ee;border-radius:12px;box-shadow:0 16px 40px rgba(15,23,42,.16);overflow:hidden;max-height:320px;overflow-y:auto'><button v-for='(r, i) in filteredMentionResources' :key='r.id' type='button' :style="{ display:'flex', alignItems:'center', gap:'10px', width:'100%', padding:'9px 12px', border:'0', textAlign:'left', cursor:'pointer', background:i === mentionIndex ? '#eff6ff' : '#fff' }" @mouseenter='mentionIndex = i' @mousedown.prevent='selectMention(r)'><img v-if='r.thumb' :src='r.thumb' :alt='r.label' style='width:38px;height:38px;object-fit:cover;border-radius:8px;background:#f1f5f9;flex:0 0 auto' /><span v-else style='width:38px;height:38px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:#eff6ff;color:#2563eb;font-size:19px;flex:0 0 auto'>{{ r.kind === 'video' ? '▶' : r.kind === 'audio' ? '♪' : r.kind === 'image' ? '▣' : '▦' }}</span><span style='min-width:0;flex:1'><span style='display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#0f172a;font-size:14px'>@{{ r.label }}</span><small style='color:#64748b'>{{ r.detail }} · {{ r.kind }}</small></span></button><div v-if='!filteredMentionResources.length' style='padding:14px;color:#64748b;font-size:14px'>暂无匹配资源。请先在下方上传 Ref 参考文件，或到素材库添加素材后再输入 @ 引用。</div></div></div><div v-if='mentionedResources.length' style='display:flex;flex-wrap:wrap;gap:8px;margin-top:2px'><span v-for='r in mentionedResources' :key='r.id' style='display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:5px 8px 5px 5px;border:1px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;border-radius:99px;font-size:13px'><img v-if='r.thumb' :src='r.thumb' :alt='r.label' style='width:24px;height:24px;object-fit:cover;border-radius:50%;background:#fff' /><span v-else>{{ r.kind === 'video' ? '▶' : r.kind === 'audio' ? '♪' : r.kind === 'image' ? '▣' : '▦' }}</span><span style='white-space:nowrap;overflow:hidden;text-overflow:ellipsis'>@{{ r.label }}</span><button type='button' title='移除引用' style='border:0;background:transparent;color:#2563eb;cursor:pointer;padding:0 2px;font-size:15px;line-height:1' @click='removeMention(r)'>×</button></span></div></div>
           <label class='field'><span>Negative prompt 负面提示词（可选）</span><input v-model='promptNeg' placeholder='可选' /></label>
           <div class='grid3'>
             <label class='field'><span>画面尺寸（可下拉选择或手输，如 544x960 或 0.92mp）</span><input v-model='size' list='video-size-options' placeholder='544x960' /><datalist id='video-size-options'><option value='544x960' label='竖屏 544x960'></option><option value='960x544' label='横屏 960x544'></option><option value='736x736' label='方形 736x736'></option><option value='736x1312' label='竖屏 736x1312'></option><option value='1312x736' label='横屏 1312x736'></option><option value='0.92mp' label='0.92mp'></option></datalist></label>
