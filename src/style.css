@@ -1,8 +1,6 @@
 * { box-sizing: border-box; }
 html, body, #app { margin: 0; padding: 0; width: 100%; min-height: 100%; }
 body { background: #0b0f17; }
-
-* { box-sizing: border-box; }
 .layout { display: flex; width: 100vw; height: 100dvh; overflow: hidden; background: #eef1f6; background-image: linear-gradient(rgba(37,99,235,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(37,99,235,.045) 1px, transparent 1px); background-size: 28px 28px; color: #1e293b; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
 .drawer { width: clamp(240px, 15vw, 300px); flex: 0 0 auto; display: flex; flex-direction: column; gap: 18px; padding: 22px 18px; background: rgba(255,255,255,.92); border-right: 1px solid #dbe3ee; box-shadow: 4px 0 24px rgba(15,23,42,.05); transition: width .2s; overflow-y: auto; }
 .drawer.collapsed { width: 72px; padding-inline: 12px; align-items: center; }
