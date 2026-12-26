@@ -10,8 +10,8 @@ export function useAppState() {
 
 function createAppState() {
   const collapsed = ref(false)
-  const activeMenu = ref('models')
-  const tab = ref('models')
+  const activeMenu = ref('health')
+  const tab = ref('health')
   const online = ref(false)
   const health = ref(null)
   const healthError = ref('')
@@ -158,8 +158,8 @@ function createAppState() {
   const materialUploading = ref(false)
   const materialType = ref('all')
   const imagePrompt = ref('')
-  const imageSize = ref('1024x1024')
-  const imageCount = ref(1)
+  const imageSize = ref('736x1280')
+  const imageCount = ref(4)
   const imageSteps = ref(20)
   const imageCfg = ref('')
   const imageSeed = ref('')
@@ -169,6 +169,61 @@ function createAppState() {
   const imageGenerating = ref(false)
   const imageError = ref('')
   const imageResults = ref([])
+  const imageLastRequestJson = ref('')
+  const imagePromptNeg = ref('')
+  const imagePromptTextarea = ref(null)
+  const imageMentionOpen = ref(false)
+  const imageMentionQuery = ref('')
+  const imageMentionStart = ref(-1)
+  const imageMentionIndex = ref(0)
+  const imageMaterialCategory = ref('all')
+  const imageSelectedMaterialKeys = ref([])
+  const imageMaterialCategories = computed(() => [...new Set(materials.value.filter(m => materialKind(m) === 'image').map(m => imageMaterialCategoryOf(m)))])
+  const filteredImageMaterials = computed(() => materials.value.filter(m => materialKind(m) === 'image' && (imageMaterialCategory.value === 'all' || imageMaterialCategoryOf(m) === imageMaterialCategory.value)))
+  const imagePromptResources = computed(() => {
+    const seen = new Set()
+    const all = [
+      ...imageRefFiles.value.map((f, i) => ({ id: 'image-ref-' + i, label: f.name, kind: 'image', detail: f.ossUrl ? '素材库 / Ref 参考图片' : '本地 Ref 参考图片', thumb: f.data || f.ossUrl || '' })),
+      ...materials.value.filter(m => materialKind(m) === 'image').map(m => ({ id: 'image-material-' + m.key, label: m.name, kind: 'image', detail: '素材库 · ' + imageMaterialCategoryOf(m), material: m, thumb: m.url }))
+    ]
+    return all.filter(r => !seen.has(r.label) && seen.add(r.label))
+  })
+  const filteredImageMentionResources = computed(() => {
+    const q = imageMentionQuery.value.trim().toLowerCase()
+    return imagePromptResources.value.filter(r => !q || r.label.toLowerCase().includes(q)).slice(0, 8)
+  })
+  const mentionedImageResources = computed(() => imagePromptResources.value.filter(r => imagePrompt.value.includes('@' + r.label)))
+  function stringifyImageRequest(payload) {
+    return JSON.stringify(payload, (key, value) => typeof value === 'string' && value.startsWith('data:') && value.length > 160 ? value.slice(0, 120) + '... [data URI 已截断显示，实际发送完整内容，长度 ' + value.length + ']' : value, 2)
+  }
+  const imageRequestJson = computed(() => {
+    const refs = [...imageRefFiles.value]
+    mentionedImageResources.value.forEach(r => {
+      if (r.material && !refs.some(f => f.ossUrl === r.material.url || f.name === r.label)) refs.push({ name: r.material.name, data: '', ossUrl: r.material.url })
+    })
+    const placeholderByLabel = new Map()
+    refs.forEach((f, i) => { if (!placeholderByLabel.has(f.name)) placeholderByLabel.set(f.name, '<Picture ' + (i + 1) + '>') })
+    let prompt = imagePrompt.value.trim()
+    ;[...placeholderByLabel.entries()].sort((a, b) => b[0].length - a[0].length).forEach(([label, placeholder]) => { prompt = prompt.split('@' + label).join(placeholder) })
+    const payload = {
+      prompt,
+      ...(imagePromptNeg.value.trim() ? { prompt_neg: imagePromptNeg.value.trim() } : {}),
+      size: String(imageSize.value).trim(),
+      n: Math.min(10, Math.max(1, Number(imageCount.value) || 1)),
+      steps: Number(imageSteps.value),
+      output_format: imageFormat.value,
+      response_format: 'b64_json'
+    }
+    if (imageCfg.value !== '' && imageCfg.value !== null) payload.cfg = Number(imageCfg.value)
+    if (imageSeed.value !== '' && imageSeed.value !== null) payload.seed = Number(imageSeed.value)
+    if (imageCompression.value !== '' && imageCompression.value !== null) payload.output_compression = Math.min(100, Math.max(0, Number(imageCompression.value)))
+    if (refs.length) payload.refs = refs.map(f => f.data || (f.ossUrl ? 'data:image/*;base64,... [素材库图片提交时下载并转换为 data URI：' + f.ossUrl + ']' : '')).filter(Boolean)
+    return stringifyImageRequest(payload)
+  })
+  function imageMaterialCategoryOf(m) {
+    const parts = String(m.key || '').split('/').filter(Boolean)
+    return parts.length > 1 ? parts.slice(0, -1).join('/') : '未分类'
+  }
   const editPrompt = ref('')
   const editSize = ref('1216x1664')
   const editCount = ref(1)
@@ -193,13 +248,11 @@ function createAppState() {
   let timer = null
 
   const menus = [
-    { key: 'models', label: '模型查询', icon: '◈' },
-    { key: 'generate', label: '视频生成', icon: '▶' },
     { key: 'image', label: '图片生成', icon: '▣' },
     { key: 'image-edit', label: '图片编辑', icon: '✎' },
-    { key: 'materials', label: '素材库', icon: '▦' },
+    { key: 'generate', label: '视频生成', icon: '▶' },
     { key: 'tasks', label: '任务管理', icon: '☰' },
-    { key: 'health', label: '服务状态', icon: '●' }
+    { key: 'materials', label: '素材库', icon: '▦' },
   ]
 
   async function api(path, opts) {
@@ -262,10 +315,9 @@ function createAppState() {
   function selectMenu(key) {
     activeMenu.value = key
     actionMsg.value = ''
-    if (key === 'models') loadModels()
-    if (key === 'materials' || key === 'generate') loadMaterials()
+    if (key === 'materials' || key === 'generate' || key === 'image') loadMaterials()
     if (key === 'tasks') loadJobs()
-    if (key === 'health') loadHealth()
+    if (key === 'health') { loadHealth(); loadModels() }
   }
 
   async function refreshAll() {
@@ -645,20 +697,118 @@ function createAppState() {
     const files = Array.from(ev.target.files || [])
     files.forEach(file => {
       const reader = new FileReader()
-      reader.onload = () => imageRefFiles.value.push({ name: file.name, data: String(reader.result || '') })
+      reader.onload = () => imageRefFiles.value.push({ name: file.name, type: file.type, size: file.size, file, data: String(reader.result || ''), ossUrl: '', uploading: false, ossError: '' })
       reader.readAsDataURL(file)
     })
     ev.target.value = ''
   }
 
+  function updateImageMention() {
+    const el = imagePromptTextarea.value
+    if (!el) return
+    const caret = el.selectionStart ?? imagePrompt.value.length
+    const before = imagePrompt.value.slice(0, caret)
+    const m = before.match(/(^|\s)@([^\s@]*)$/)
+    if (!m) { imageMentionOpen.value = false; return }
+    imageMentionStart.value = caret - m[0].length + (m[1] ? m[1].length : 0)
+    imageMentionQuery.value = m[2]
+    imageMentionIndex.value = 0
+    imageMentionOpen.value = true
+  }
+  function selectImageMention(resource) {
+    if (!resource) return
+    const el = imagePromptTextarea.value
+    const caret = el?.selectionStart ?? imagePrompt.value.length
+    const insert = '@' + resource.label + ' '
+    imagePrompt.value = imagePrompt.value.slice(0, imageMentionStart.value) + insert + imagePrompt.value.slice(caret)
+    imageMentionOpen.value = false
+    requestAnimationFrame(() => { el?.focus(); const pos = imageMentionStart.value + insert.length; el?.setSelectionRange(pos, pos) })
+  }
+  function onImagePromptKeydown(ev) {
+    if (!imageMentionOpen.value || !filteredImageMentionResources.value.length) return
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); imageMentionIndex.value = (imageMentionIndex.value + 1) % filteredImageMentionResources.value.length }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); imageMentionIndex.value = (imageMentionIndex.value - 1 + filteredImageMentionResources.value.length) % filteredImageMentionResources.value.length }
+    else if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); selectImageMention(filteredImageMentionResources.value[imageMentionIndex.value]) }
+    else if (ev.key === 'Escape') imageMentionOpen.value = false
+  }
+  function removeImageMention(resource) {
+    imagePrompt.value = imagePrompt.value.split('@' + resource.label).join('').replace(/[ 	]{2,}/g, ' ')
+  }
+  function insertImageMention(label, material) {
+    if (!label) return
+    if (material && !imageRefFiles.value.some(f => f.ossUrl === material.url || f.name === material.name)) imageRefFiles.value.push({ name: material.name, type: material.type, size: material.size, data: '', ossUrl: material.url, uploading: false, ossError: '' })
+    const mention = '@' + label
+    if (!imagePrompt.value.includes(mention)) imagePrompt.value = (imagePrompt.value.trim() ? imagePrompt.value.replace(/\s+$/, '') + ' ' : '') + mention + ' '
+    requestAnimationFrame(() => imagePromptTextarea.value?.focus())
+  }
+  function removeImageRef(index) {
+    const f = imageRefFiles.value[index]
+    if (f) imagePrompt.value = imagePrompt.value.split('@' + f.name).join('').replace(/[ 	]{2,}/g, ' ')
+    imageRefFiles.value.splice(index, 1)
+  }
+  async function addImageRefToMaterials(f) {
+    if (!f || !f.file || f.ossUrl || f.uploading) return
+    f.uploading = true; f.ossError = ''
+    try { f.ossUrl = await uploadFileToOss(f.file); actionMsg.value = '已添加参考图片到素材库：' + f.name; loadMaterials() }
+    catch (e) { f.ossError = e.message }
+    finally { f.uploading = false }
+  }
+  function addSelectedImageMaterials() {
+    const selected = filteredImageMaterials.value.filter(m => imageSelectedMaterialKeys.value.includes(m.key))
+    selected.forEach(m => {
+      if (!imageRefFiles.value.some(f => f.ossUrl === m.url || f.name === m.name)) imageRefFiles.value.push({ name: m.name, type: m.type, size: m.size, data: '', ossUrl: m.url, uploading: false, ossError: '' })
+    })
+    imageSelectedMaterialKeys.value = []
+  }
+  function prepareImageMentionedPrompt() {
+    mentionedImageResources.value.forEach(r => {
+      if (r.material && !imageRefFiles.value.some(f => f.ossUrl === r.material.url || f.name === r.label)) imageRefFiles.value.push({ name: r.material.name, type: r.material.type, size: r.material.size, data: '', ossUrl: r.material.url, uploading: false, ossError: '' })
+    })
+    const placeholderByLabel = new Map()
+    imageRefFiles.value.forEach((f, i) => { if (!placeholderByLabel.has(f.name)) placeholderByLabel.set(f.name, '<Picture ' + (i + 1) + '>') })
+    let text = imagePrompt.value.trim()
+    ;[...placeholderByLabel.entries()].sort((a, b) => b[0].length - a[0].length).forEach(([label, placeholder]) => { text = text.split('@' + label).join(placeholder) })
+    return text
+  }
+
+  function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () => resolve(String(reader.result || ''))
+      reader.onerror = () => reject(new Error('读取素材图片失败'))
+      reader.readAsDataURL(blob)
+    })
+  }
+  async function ensureImageRefData(f) {
+    if (!f || f.data) return f ? f.data : ''
+    if (!f.ossUrl) return ''
+    const r = await fetch(f.ossUrl)
+    if (!r.ok) throw new Error('下载素材图片失败：HTTP ' + r.status + '（' + f.name + '）')
+    const blob = await r.blob()
+    f.data = await blobToDataUrl(blob)
+    if (!f.type && blob.type) f.type = blob.type
+    if (!f.size && blob.size) f.size = blob.size
+    return f.data
+  }
+
   async function generateImage() {
     imageError.value = ''
     if (!imagePrompt.value.trim()) { imageError.value = '请填写图片 Prompt 提示词'; return }
-    if (!/^\d+x\d+$/.test(String(imageSize.value).trim())) { imageError.value = '画面尺寸格式应为 1216x1664（宽x高）'; return }
+    const sizeMatch = String(imageSize.value).trim().match(/^(\d+)x(\d+)$/)
+    if (!sizeMatch) { imageError.value = '画面尺寸格式应为 1216x1664（宽x高）'; return }
+    if (Number(sizeMatch[1]) % 32 !== 0 || Number(sizeMatch[2]) % 32 !== 0) { imageError.value = '画面尺寸的宽和高都必须是 32 的倍数'; return }
     imageSize.value = String(imageSize.value).trim()
     imageCount.value = Math.min(10, Math.max(1, Number(imageCount.value) || 1))
+    const preparedPrompt = prepareImageMentionedPrompt()
+    try {
+      await Promise.all(imageRefFiles.value.map(f => ensureImageRefData(f)))
+    } catch (e) {
+      imageError.value = '素材库 Ref 图片转换失败：' + e.message + '。后端 refs 只接受 data URI / base64，不接受 OSS URL（会报 local file paths are not allowed over HTTP for refs），请确认素材图片可跨域下载，或改为本地上传该图片。'
+      return
+    }
     const payload = {
-      prompt: imagePrompt.value.trim(),
+      prompt: preparedPrompt,
+      ...(imagePromptNeg.value.trim() ? { prompt_neg: imagePromptNeg.value.trim() } : {}),
       size: imageSize.value,
       n: Number(imageCount.value),
       steps: Number(imageSteps.value),
@@ -668,7 +818,8 @@ function createAppState() {
     if (imageCfg.value !== '' && imageCfg.value !== null) payload.cfg = Number(imageCfg.value)
     if (imageSeed.value !== '' && imageSeed.value !== null) payload.seed = Number(imageSeed.value)
     if (imageCompression.value !== '' && imageCompression.value !== null) payload.output_compression = Math.min(100, Math.max(0, Number(imageCompression.value)))
-    if (imageRefFiles.value.length) payload.refs = imageRefFiles.value.map(f => f.data)
+    if (imageRefFiles.value.length) payload.refs = imageRefFiles.value.map(f => f.data).filter(Boolean)
+    imageLastRequestJson.value = stringifyImageRequest(payload)
     imageGenerating.value = true
     try {
       const d = await api('/v1/images/generations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
@@ -853,5 +1004,5 @@ function createAppState() {
     }, 5000)
   })
   onBeforeUnmount(() => clearInterval(timer))
-  return reactive({ collapsed, activeMenu, tab, online, health, healthError, lastCheck, models, refmods, loading, error, query, selected, detail, detailLoading, prompt, promptNeg, size, seconds, steps, seed, videoModel, videoCfg, videoFrames, videoSampler, videoAudio, videoPreview, videoCrf, videoPixFmt, videoCodec, videoPreset, videoWindowFrames, videoWindowOverlap, videoWindowBlend, videoWindowRope, videoFirstFrame, videoLastFrame, videoFirstFrameName, videoLastFrameName, videoFirstFrameFile, videoLastFrameFile, videoFirstFrameOssUrl, videoLastFrameOssUrl, videoRefMode, videoUploadOss, setVideoRefMode, onFrameFile, clearFrame, videoKeyframeUntil, videoOptions, videoShots, videoPins, videoCustomJson, showVideoAdvanced, refFiles, promptTextarea, mentionOpen, mentionQuery, mentionStart, mentionIndex, promptResources, filteredMentionResources, mentionedResources, updateMention, selectMention, onPromptKeydown, removeMention, submitting, submitError, submitResult, jobs, jobsLoading, jobsError, selectedJob, jobDetail, jobError, actionMsg, remixPrompt, remixSize, remixSeconds, remixSteps, remixSeed, remixing, remixError, remixResult, materials, materialsLoading, materialsError, materialConfig, materialQuery, materialUploading, materialType, imagePrompt, imageSize, imageCount, imageSteps, imageCfg, imageSeed, imageFormat, imageCompression, imageRefFiles, imageGenerating, imageError, imageResults, editPrompt, editSize, editCount, editSteps, editCfg, editSeed, editModel, editFormat, editCompression, editMode, editImageFiles, editRefFiles, editMaskFile, editMaskInvert, editMaskGrow, editMaskFeather, editDenoise, editOptions, editGenerating, editError, editResults, menus, api, uploadFileToOss, loadHealth, loadModels, loadJobs, selectMenu, refreshAll, openDetail, onRefFiles, refKind, toggleRefAudio, prepareMentionedPrompt, submitVideo, jobId, jobStatus, openJob, deleteJob, remixJob, freeVram, loadMaterials, uploadMaterials, deleteMaterial, copyMaterialUrl, useMaterialAsRef, onImageRefFiles, generateImage, readEditFiles, onEditImageFiles, onEditRefFiles, onEditMaskFile, editImage, uploadImageResultToOss, copyImageOssUrl, materialKind, formatMaterialDate, filteredMaterials, filteredModels, vramPct, loadedModel, detailJson, healthJson, jobJson, jobDone, jobRunning, formatBytes, formatMb, formatDate, capList })
+  return reactive({ collapsed, activeMenu, tab, online, health, healthError, lastCheck, models, refmods, loading, error, query, selected, detail, detailLoading, prompt, promptNeg, size, seconds, steps, seed, videoModel, videoCfg, videoFrames, videoSampler, videoAudio, videoPreview, videoCrf, videoPixFmt, videoCodec, videoPreset, videoWindowFrames, videoWindowOverlap, videoWindowBlend, videoWindowRope, videoFirstFrame, videoLastFrame, videoFirstFrameName, videoLastFrameName, videoFirstFrameFile, videoLastFrameFile, videoFirstFrameOssUrl, videoLastFrameOssUrl, videoRefMode, videoUploadOss, setVideoRefMode, onFrameFile, clearFrame, videoKeyframeUntil, videoOptions, videoShots, videoPins, videoCustomJson, showVideoAdvanced, refFiles, promptTextarea, mentionOpen, mentionQuery, mentionStart, mentionIndex, promptResources, filteredMentionResources, mentionedResources, updateMention, selectMention, onPromptKeydown, removeMention, submitting, submitError, submitResult, jobs, jobsLoading, jobsError, selectedJob, jobDetail, jobError, actionMsg, remixPrompt, remixSize, remixSeconds, remixSteps, remixSeed, remixing, remixError, remixResult, materials, materialsLoading, materialsError, materialConfig, materialQuery, materialUploading, materialType, imagePrompt, imagePromptNeg, imagePromptTextarea, imageMentionOpen, imageMentionQuery, imageMentionStart, imageMentionIndex, imageMaterialCategory, imageSelectedMaterialKeys, imageMaterialCategories, filteredImageMaterials, imagePromptResources, filteredImageMentionResources, mentionedImageResources, updateImageMention, selectImageMention, onImagePromptKeydown, removeImageMention, insertImageMention, removeImageRef, addImageRefToMaterials, addSelectedImageMaterials, prepareImageMentionedPrompt, imageSize, imageCount, imageSteps, imageCfg, imageSeed, imageFormat, imageCompression, imageRefFiles, imageGenerating, imageError, imageResults, imageRequestJson, imageLastRequestJson, editPrompt, editSize, editCount, editSteps, editCfg, editSeed, editModel, editFormat, editCompression, editMode, editImageFiles, editRefFiles, editMaskFile, editMaskInvert, editMaskGrow, editMaskFeather, editDenoise, editOptions, editGenerating, editError, editResults, menus, api, uploadFileToOss, loadHealth, loadModels, loadJobs, selectMenu, refreshAll, openDetail, onRefFiles, refKind, toggleRefAudio, prepareMentionedPrompt, submitVideo, jobId, jobStatus, openJob, deleteJob, remixJob, freeVram, loadMaterials, uploadMaterials, deleteMaterial, copyMaterialUrl, useMaterialAsRef, onImageRefFiles, generateImage, readEditFiles, onEditImageFiles, onEditRefFiles, onEditMaskFile, editImage, uploadImageResultToOss, copyImageOssUrl, materialKind, formatMaterialDate, filteredMaterials, filteredModels, vramPct, loadedModel, detailJson, healthJson, jobJson, jobDone, jobRunning, formatBytes, formatMb, formatDate, capList })
 }

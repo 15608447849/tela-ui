@@ -1,5 +1,4 @@
 <script setup>
-import ModelsView from './views/ModelsView.vue'
 import VideoGenerateView from './views/VideoGenerateView.vue'
 import ImageGenerateView from './views/ImageGenerateView.vue'
 import ImageEditView from './views/ImageEditView.vue'
@@ -20,7 +19,7 @@ const s = useAppState()
         <button class='icon-btn hide' @click='s.collapsed = true' title='收起抽屉'>‹</button>
         <button v-if='s.collapsed' class='icon-btn' @click='s.collapsed = false' title='展开抽屉'>›</button>
       </div>
-      <section class='server-status hide'>
+      <section class='server-status hide' :class='{ active: s.activeMenu === "health" }' role='button' tabindex='0' title='查看服务状态' @click='s.selectMenu("health")' @keydown.enter='s.selectMenu("health")' @keydown.space.prevent='s.selectMenu("health")'>
         <div class='status-head'><span>{{ s.online ? '服务器正常' : '服务器离线' }}</span><small v-if='s.lastCheck'>{{ s.lastCheck }}</small></div>
         <template v-if='s.health'>
           <p class='model-id' :title='s.loadedModel'>{{ s.loadedModel }}</p>
@@ -37,7 +36,7 @@ const s = useAppState()
         <p v-else class='muted'>{{ s.healthError || '正在连接 http://127.0.0.1:8765 …' }}</p>
       </section>
       <nav class='menu'>
-        <button v-for='item in s.menus' :key='item.key' :class='{ active: s.activeMenu === item.key }' @click='s.selectMenu(item.key)'>
+        <button v-for='item in s.menus' :key='item.key' :class='{ active: s.activeMenu === item.key, "menu-push": item.key === "tasks" }' @click='s.selectMenu(item.key)'>
           <span class='menu-icon'>{{ item.icon }}</span><span class='hide'>{{ item.label }}</span>
         </button>
       </nav>
@@ -46,9 +45,7 @@ const s = useAppState()
 
     <main class='main'>
       <p v-if='s.actionMsg' class='notice'>{{ s.actionMsg }}</p>
-
-            <ModelsView v-if="s.activeMenu === 'models'" />
-      <VideoGenerateView v-else-if="s.activeMenu === 'generate'" />
+      <VideoGenerateView v-if="s.activeMenu === 'generate'" />
       <ImageGenerateView v-else-if="s.activeMenu === 'image'" />
       <ImageEditView v-else-if="s.activeMenu === 'image-edit'" />
       <MaterialsView v-else-if="s.activeMenu === 'materials'" />

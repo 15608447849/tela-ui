@@ -162,7 +162,7 @@ export default defineConfig(({ mode }) => {
   }
   return {
     plugins: [vue(), materialLibraryPlugin(env)],
-    server: { host: '127.0.0.1', port: 5173, proxy },
+    server: { host: '127.0.0.1', port: 5173, proxy, watch: { usePolling: true, interval: 200 } },
     preview: { host: '127.0.0.1', port: 4173, proxy }
   }
 })

@@ -1,5 +1,6 @@
 <script setup>
 import { useAppState } from '../composables/useAppState.js'
+import ModelsView from './ModelsView.vue'
 
 const s = useAppState()
 </script>
@@ -20,4 +21,5 @@ const s = useAppState()
           </template>
           <p v-else class='error'>{{ s.healthError || '正在连接 http://127.0.0.1:8765 …' }}</p>
         </section>
+        <div style='margin-top:28px'><ModelsView /></div>
 </template>
