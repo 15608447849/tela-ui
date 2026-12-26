@@ -225,15 +225,14 @@ function createAppState() {
     return parts.length > 1 ? parts.slice(0, -1).join('/') : '未分类'
   }
   const editPrompt = ref('')
+  const editPromptNeg = ref('')
   const editSize = ref('1216x1664')
   const editCount = ref(1)
   const editSteps = ref(20)
   const editCfg = ref('')
   const editSeed = ref('')
-  const editModel = ref('')
   const editFormat = ref('png')
   const editCompression = ref('')
-  const editMode = ref('multipart')
   const editImageFiles = ref([])
   const editRefFiles = ref([])
   const editMaskFile = ref(null)
@@ -245,6 +244,27 @@ function createAppState() {
   const editGenerating = ref(false)
   const editError = ref('')
   const editResults = ref([])
+  const editLastRequestJson = ref('')
+  const editRequestJson = computed(() => {
+    const optionsParts = []
+    if (editOptions.value.trim()) optionsParts.push(...editOptions.value.split(',').map(v => v.trim()).filter(Boolean))
+    if (editDenoise.value !== '' && editDenoise.value !== null) optionsParts.push('denoise=' + Number(editDenoise.value))
+    const payload = { prompt: editPrompt.value.trim(), ...(editPromptNeg.value.trim() ? { prompt_neg: editPromptNeg.value.trim() } : {}), size: String(editSize.value).trim(), n: Math.min(10, Math.max(1, Number(editCount.value) || 1)), steps: Number(editSteps.value), output_format: editFormat.value, response_format: 'b64_json' }
+    if (editCfg.value !== '' && editCfg.value !== null) payload.cfg = Number(editCfg.value)
+    if (editSeed.value !== '' && editSeed.value !== null) payload.seed = Number(editSeed.value)
+    if (editCompression.value !== '' && editCompression.value !== null) payload.output_compression = Math.min(100, Math.max(0, Number(editCompression.value)))
+    if (editMaskFile.value && editMaskInvert.value) payload.mask_invert = true
+    if (editMaskFile.value && editMaskGrow.value !== '' && editMaskGrow.value !== null) payload.mask_grow = Math.min(256, Math.max(0, Number(editMaskGrow.value)))
+    if (editMaskFile.value && editMaskFeather.value !== '' && editMaskFeather.value !== null) payload.mask_feather = Math.min(256, Math.max(0, Number(editMaskFeather.value)))
+    if (optionsParts.length) payload.options = optionsParts
+    {
+      const fields = { ...payload }
+      if (editImageFiles.value.length) fields[editImageFiles.value.length > 1 ? 'image[]' : 'image'] = editImageFiles.value.map(f => f.name)
+      if (editRefFiles.value.length) fields[editRefFiles.value.length > 1 ? 'ref[]' : 'ref'] = editRefFiles.value.map(f => f.name)
+      if (editMaskFile.value) fields.mask = editMaskFile.value.name
+      return 'POST /v1/images/edits · Content-Type: multipart/form-data\n' + stringifyImageRequest(fields)
+    }
+  })
   let timer = null
 
   const menus = [
@@ -862,53 +882,40 @@ function createAppState() {
     if (!editPrompt.value.trim()) { editError.value = '请填写图片编辑 Prompt 提示词'; return }
     if (!editImageFiles.value.length && !editRefFiles.value.length) { editError.value = '请至少上传一张 image 待编辑图片（或 ref 参考图）'; return }
     if (!/^\d+x\d+$/.test(String(editSize.value).trim())) { editError.value = '画面尺寸格式应为 1216x1664（宽x高）'; return }
+    const [editW, editH] = String(editSize.value).trim().split('x').map(Number)
+    if (editW % 32 !== 0 || editH % 32 !== 0) { editError.value = '画面尺寸的宽和高都必须是 32 的倍数'; return }
     editSize.value = String(editSize.value).trim()
     editCount.value = Math.min(10, Math.max(1, Number(editCount.value) || 1))
     const optionsParts = []
-    if (editOptions.value.trim()) optionsParts.push(editOptions.value.trim())
+    if (editOptions.value.trim()) optionsParts.push(...editOptions.value.split(',').map(v => v.trim()).filter(Boolean))
     if (editDenoise.value !== '' && editDenoise.value !== null) optionsParts.push('denoise=' + Number(editDenoise.value))
-    const options = optionsParts.join(',')
+    editLastRequestJson.value = editRequestJson.value
     editGenerating.value = true
     try {
       let d
-      if (editMode.value === 'multipart') {
+      {
         const form = new FormData()
         editImageFiles.value.forEach(f => form.append(editImageFiles.value.length > 1 ? 'image[]' : 'image', f.file, f.name))
         editRefFiles.value.forEach(f => form.append(editRefFiles.value.length > 1 ? 'ref[]' : 'ref', f.file, f.name))
         if (editMaskFile.value) form.append('mask', editMaskFile.value.file, editMaskFile.value.name)
         form.append('prompt', editPrompt.value.trim())
+        if (editPromptNeg.value.trim()) form.append('prompt_neg', editPromptNeg.value.trim())
         form.append('size', editSize.value)
         form.append('n', String(Number(editCount.value)))
         form.append('steps', String(Number(editSteps.value)))
         form.append('output_format', editFormat.value)
         form.append('response_format', 'b64_json')
-        if (editModel.value.trim()) form.append('model', editModel.value.trim())
         if (editCfg.value !== '' && editCfg.value !== null) form.append('cfg', String(Number(editCfg.value)))
         if (editSeed.value !== '' && editSeed.value !== null) form.append('seed', String(Number(editSeed.value)))
         if (editCompression.value !== '' && editCompression.value !== null) form.append('output_compression', String(Math.min(100, Math.max(0, Number(editCompression.value)))))
         if (editMaskFile.value && editMaskInvert.value) form.append('mask_invert', 'true')
-        if (editMaskGrow.value !== '' && editMaskGrow.value !== null) form.append('mask_grow', String(Math.min(256, Math.max(0, Number(editMaskGrow.value)))))
-        if (editMaskFeather.value !== '' && editMaskFeather.value !== null) form.append('mask_feather', String(Math.min(256, Math.max(0, Number(editMaskFeather.value)))))
-        if (options) form.append('options', options)
+        if (editMaskFile.value && editMaskGrow.value !== '' && editMaskGrow.value !== null) form.append('mask_grow', String(Math.min(256, Math.max(0, Number(editMaskGrow.value)))))
+        if (editMaskFile.value && editMaskFeather.value !== '' && editMaskFeather.value !== null) form.append('mask_feather', String(Math.min(256, Math.max(0, Number(editMaskFeather.value)))))
+        optionsParts.forEach(v => form.append('options', v))
         d = await api('/v1/images/edits', { method: 'POST', body: form })
-      } else {
-        const payload = { prompt: editPrompt.value.trim(), size: editSize.value, n: Number(editCount.value), steps: Number(editSteps.value), output_format: editFormat.value, response_format: 'b64_json' }
-        if (editImageFiles.value.length === 1) payload.image = editImageFiles.value[0].data
-        else if (editImageFiles.value.length > 1) payload.images = editImageFiles.value.map(f => f.data)
-        if (editRefFiles.value.length) payload.refs = editRefFiles.value.map(f => f.data)
-        if (editMaskFile.value) payload.mask = editMaskFile.value.data
-        if (editMaskFile.value && editMaskInvert.value) payload.mask_invert = true
-        if (editMaskGrow.value !== '' && editMaskGrow.value !== null) payload.mask_grow = Math.min(256, Math.max(0, Number(editMaskGrow.value)))
-        if (editMaskFeather.value !== '' && editMaskFeather.value !== null) payload.mask_feather = Math.min(256, Math.max(0, Number(editMaskFeather.value)))
-        if (editModel.value.trim()) payload.model = editModel.value.trim()
-        if (editCfg.value !== '' && editCfg.value !== null) payload.cfg = Number(editCfg.value)
-        if (editSeed.value !== '' && editSeed.value !== null) payload.seed = Number(editSeed.value)
-        if (editCompression.value !== '' && editCompression.value !== null) payload.output_compression = Math.min(100, Math.max(0, Number(editCompression.value)))
-        if (options) payload.options = options
-        d = await api('/v1/images/edits', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
       }
       const items = d.data || d.images || []
-      editResults.value = items.map((item, i) => ({ id: Date.now() + '-' + i, src: item.url || (item.b64_json ? 'data:image/' + editFormat.value + ';base64,' + item.b64_json : ''), revisedPrompt: item.revised_prompt || '' })).filter(item => item.src)
+      editResults.value = items.map((item, i) => ({ id: Date.now() + '-' + i, src: item.url || (item.b64_json ? 'data:image/' + editFormat.value + ';base64,' + item.b64_json : ''), revisedPrompt: item.revised_prompt || '', format: editFormat.value, kind: 'edited' })).filter(item => item.src)
       if (!editResults.value.length) throw new Error('接口未返回图片数据：' + JSON.stringify(d).slice(0, 300))
       actionMsg.value = '图片编辑完成：' + editResults.value.length + ' 张'
     } catch (e) {
@@ -924,9 +931,10 @@ function createAppState() {
     item.ossError = ''
     try {
       const blob = await (await fetch(item.src)).blob()
-      const ext = imageFormat.value === 'jpeg' ? 'jpg' : imageFormat.value
-      const name = 'generated-' + new Date().toISOString().replace(/[:.]/g, '-') + '-' + item.id + '.' + ext
-      const type = blob.type || ('image/' + imageFormat.value)
+      const format = item.format || imageFormat.value
+      const ext = format === 'jpeg' ? 'jpg' : format
+      const name = (item.kind || 'generated') + '-' + new Date().toISOString().replace(/[:.]/g, '-') + '-' + item.id + '.' + ext
+      const type = blob.type || ('image/' + format)
       const d = await api('/api/materials/upload?name=' + encodeURIComponent(name) + '&type=' + encodeURIComponent(type), { method: 'POST', body: blob })
       item.ossUrl = (d.data && d.data.url) || d.url || ''
       if (!item.ossUrl) throw new Error('OSS 上传未返回图片地址')
@@ -1004,5 +1012,5 @@ function createAppState() {
     }, 5000)
   })
   onBeforeUnmount(() => clearInterval(timer))
-  return reactive({ collapsed, activeMenu, tab, online, health, healthError, lastCheck, models, refmods, loading, error, query, selected, detail, detailLoading, prompt, promptNeg, size, seconds, steps, seed, videoModel, videoCfg, videoFrames, videoSampler, videoAudio, videoPreview, videoCrf, videoPixFmt, videoCodec, videoPreset, videoWindowFrames, videoWindowOverlap, videoWindowBlend, videoWindowRope, videoFirstFrame, videoLastFrame, videoFirstFrameName, videoLastFrameName, videoFirstFrameFile, videoLastFrameFile, videoFirstFrameOssUrl, videoLastFrameOssUrl, videoRefMode, videoUploadOss, setVideoRefMode, onFrameFile, clearFrame, videoKeyframeUntil, videoOptions, videoShots, videoPins, videoCustomJson, showVideoAdvanced, refFiles, promptTextarea, mentionOpen, mentionQuery, mentionStart, mentionIndex, promptResources, filteredMentionResources, mentionedResources, updateMention, selectMention, onPromptKeydown, removeMention, submitting, submitError, submitResult, jobs, jobsLoading, jobsError, selectedJob, jobDetail, jobError, actionMsg, remixPrompt, remixSize, remixSeconds, remixSteps, remixSeed, remixing, remixError, remixResult, materials, materialsLoading, materialsError, materialConfig, materialQuery, materialUploading, materialType, imagePrompt, imagePromptNeg, imagePromptTextarea, imageMentionOpen, imageMentionQuery, imageMentionStart, imageMentionIndex, imageMaterialCategory, imageSelectedMaterialKeys, imageMaterialCategories, filteredImageMaterials, imagePromptResources, filteredImageMentionResources, mentionedImageResources, updateImageMention, selectImageMention, onImagePromptKeydown, removeImageMention, insertImageMention, removeImageRef, addImageRefToMaterials, addSelectedImageMaterials, prepareImageMentionedPrompt, imageSize, imageCount, imageSteps, imageCfg, imageSeed, imageFormat, imageCompression, imageRefFiles, imageGenerating, imageError, imageResults, imageRequestJson, imageLastRequestJson, editPrompt, editSize, editCount, editSteps, editCfg, editSeed, editModel, editFormat, editCompression, editMode, editImageFiles, editRefFiles, editMaskFile, editMaskInvert, editMaskGrow, editMaskFeather, editDenoise, editOptions, editGenerating, editError, editResults, menus, api, uploadFileToOss, loadHealth, loadModels, loadJobs, selectMenu, refreshAll, openDetail, onRefFiles, refKind, toggleRefAudio, prepareMentionedPrompt, submitVideo, jobId, jobStatus, openJob, deleteJob, remixJob, freeVram, loadMaterials, uploadMaterials, deleteMaterial, copyMaterialUrl, useMaterialAsRef, onImageRefFiles, generateImage, readEditFiles, onEditImageFiles, onEditRefFiles, onEditMaskFile, editImage, uploadImageResultToOss, copyImageOssUrl, materialKind, formatMaterialDate, filteredMaterials, filteredModels, vramPct, loadedModel, detailJson, healthJson, jobJson, jobDone, jobRunning, formatBytes, formatMb, formatDate, capList })
+  return reactive({ collapsed, activeMenu, tab, online, health, healthError, lastCheck, models, refmods, loading, error, query, selected, detail, detailLoading, prompt, promptNeg, size, seconds, steps, seed, videoModel, videoCfg, videoFrames, videoSampler, videoAudio, videoPreview, videoCrf, videoPixFmt, videoCodec, videoPreset, videoWindowFrames, videoWindowOverlap, videoWindowBlend, videoWindowRope, videoFirstFrame, videoLastFrame, videoFirstFrameName, videoLastFrameName, videoFirstFrameFile, videoLastFrameFile, videoFirstFrameOssUrl, videoLastFrameOssUrl, videoRefMode, videoUploadOss, setVideoRefMode, onFrameFile, clearFrame, videoKeyframeUntil, videoOptions, videoShots, videoPins, videoCustomJson, showVideoAdvanced, refFiles, promptTextarea, mentionOpen, mentionQuery, mentionStart, mentionIndex, promptResources, filteredMentionResources, mentionedResources, updateMention, selectMention, onPromptKeydown, removeMention, submitting, submitError, submitResult, jobs, jobsLoading, jobsError, selectedJob, jobDetail, jobError, actionMsg, remixPrompt, remixSize, remixSeconds, remixSteps, remixSeed, remixing, remixError, remixResult, materials, materialsLoading, materialsError, materialConfig, materialQuery, materialUploading, materialType, imagePrompt, imagePromptNeg, imagePromptTextarea, imageMentionOpen, imageMentionQuery, imageMentionStart, imageMentionIndex, imageMaterialCategory, imageSelectedMaterialKeys, imageMaterialCategories, filteredImageMaterials, imagePromptResources, filteredImageMentionResources, mentionedImageResources, updateImageMention, selectImageMention, onImagePromptKeydown, removeImageMention, insertImageMention, removeImageRef, addImageRefToMaterials, addSelectedImageMaterials, prepareImageMentionedPrompt, imageSize, imageCount, imageSteps, imageCfg, imageSeed, imageFormat, imageCompression, imageRefFiles, imageGenerating, imageError, imageResults, imageRequestJson, imageLastRequestJson, editPrompt, editPromptNeg, editSize, editCount, editSteps, editCfg, editSeed, editFormat, editCompression, editImageFiles, editRefFiles, editMaskFile, editMaskInvert, editMaskGrow, editMaskFeather, editDenoise, editOptions, editGenerating, editError, editResults, editRequestJson, editLastRequestJson, menus, api, uploadFileToOss, loadHealth, loadModels, loadJobs, selectMenu, refreshAll, openDetail, onRefFiles, refKind, toggleRefAudio, prepareMentionedPrompt, submitVideo, jobId, jobStatus, openJob, deleteJob, remixJob, freeVram, loadMaterials, uploadMaterials, deleteMaterial, copyMaterialUrl, useMaterialAsRef, onImageRefFiles, generateImage, readEditFiles, onEditImageFiles, onEditRefFiles, onEditMaskFile, editImage, uploadImageResultToOss, copyImageOssUrl, materialKind, formatMaterialDate, filteredMaterials, filteredModels, vramPct, loadedModel, detailJson, healthJson, jobJson, jobDone, jobRunning, formatBytes, formatMb, formatDate, capList })
 }
