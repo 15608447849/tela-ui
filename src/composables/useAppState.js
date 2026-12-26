@@ -11,7 +11,7 @@ export function useAppState() {
 function createAppState() {
   const collapsed = ref(false)
   const activeMenu = ref('health')
-  const tab = ref('health')
+  const tab = ref('models')
   const online = ref(false)
   const health = ref(null)
   const healthError = ref('')
@@ -195,10 +195,6 @@ function createAppState() {
   const imageMentionQuery = ref('')
   const imageMentionStart = ref(-1)
   const imageMentionIndex = ref(0)
-  const imageMaterialCategory = ref('all')
-  const imageSelectedMaterialKeys = ref([])
-  const imageMaterialCategories = computed(() => [...new Set(materials.value.filter(m => materialKind(m) === 'image').map(m => imageMaterialCategoryOf(m)))])
-  const filteredImageMaterials = computed(() => materials.value.filter(m => materialKind(m) === 'image' && (imageMaterialCategory.value === 'all' || imageMaterialCategoryOf(m) === imageMaterialCategory.value)))
   const imagePromptResources = computed(() => {
     const seen = new Set()
     const all = [
@@ -795,27 +791,6 @@ function createAppState() {
     }
   }
 
-  async function useMaterialAsRef(m) {
-    materialsError.value = ''
-    try {
-      const r = await fetch(m.url)
-      if (!r.ok) throw new Error('下载素材失败：HTTP ' + r.status)
-      const blob = await r.blob()
-      const data = await new Promise((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(String(reader.result || ''))
-        reader.onerror = () => reject(new Error('读取素材失败'))
-        reader.readAsDataURL(blob)
-      })
-      videoRefMode.value = 'refs'
-      refFiles.value.push({ name: m.name, type: m.type, size: m.size, data, ossUrl: m.url, playing: false, uploading: false, ossError: '' })
-      selectMenu('generate')
-      actionMsg.value = '已将素材加入 Ref 参考文件：' + m.name
-    } catch (e) {
-      materialsError.value = '无法将该素材转为 Ref（可能是 CDN 跨域限制）：' + e.message
-    }
-  }
-
   function onImageRefFiles(ev) {
     const files = Array.from(ev.target.files || [])
     files.forEach(file => {
@@ -882,13 +857,6 @@ function createAppState() {
     try { f.ossUrl = await uploadFileToOss(f.file); actionMsg.value = '已上传 Ref 文件到 OSS 素材库：' + f.name; loadMaterials() }
     catch (e) { f.ossError = e.message }
     finally { f.uploading = false }
-  }
-  function addSelectedImageMaterials() {
-    const selected = filteredImageMaterials.value.filter(m => imageSelectedMaterialKeys.value.includes(m.key))
-    selected.forEach(m => {
-      if (!imageRefFiles.value.some(f => f.ossUrl === m.url || f.name === m.name)) imageRefFiles.value.push({ name: m.name, type: m.type, size: m.size, data: '', ossUrl: m.url, uploading: false, ossError: '' })
-    })
-    imageSelectedMaterialKeys.value = []
   }
   function prepareImageMentionedPrompt() {
     mentionedImageResources.value.forEach(r => {
@@ -1181,5 +1149,5 @@ function createAppState() {
     else { if (videoFirstFrameName.value || videoFirstFrame.value) payload.first_frame = videoFirstFrameName.value || '(data URI)'; if (videoLastFrameName.value || videoLastFrame.value) payload.last_frame = videoLastFrameName.value || '(data URI)' }
     return JSON.stringify(payload, null, 2)
   })
-  return reactive({ collapsed, activeMenu, tab, online, health, healthError, lastCheck, models, refmods, loading, error, query, selected, detail, detailLoading, prompt, promptNeg, size, seconds, steps, seed, videoModel, videoCfg, videoFrames, videoSampler, videoAudio, videoPreview, videoCrf, videoPixFmt, videoCodec, videoPreset, videoWindowFrames, videoWindowOverlap, videoWindowBlend, videoWindowRope, videoFirstFrame, videoLastFrame, videoFirstFrameName, videoLastFrameName, videoFirstFrameFile, videoLastFrameFile, videoFirstFrameOssUrl, videoLastFrameOssUrl, videoRefMode, setVideoRefMode, onFrameFile, clearFrame, videoKeyframeUntil, videoOptions, videoShots, videoPins, videoCustomJson, showVideoAdvanced, videoRequestJson, refFiles, promptTextarea, mentionOpen, mentionQuery, mentionStart, mentionIndex, promptResources, filteredMentionResources, mentionedResources, updateMention, selectMention, onPromptKeydown, removeMention, submitting, submitError, submitResult, jobs, jobsLoading, jobsError, selectedJob, jobDetail, jobError, actionMsg, remixPrompt, remixSize, remixSeconds, remixSteps, remixSeed, remixPromptNeg, remixModel, remixCfg, remixFrames, remixSampler, remixAudio, remixPreview, remixCrf, remixPixFmt, remixCodec, remixPreset, remixWindowFrames, remixWindowOverlap, remixWindowBlend, remixWindowRope, remixKeyframeUntil, remixPins, remixOptions, remixCustomJson, showRemixAdvanced, remixing, remixError, remixResult, materials, materialsLoading, materialsError, materialConfig, materialQuery, materialUploading, materialType, imagePrompt, imagePromptNeg, imagePromptTextarea, imageMentionOpen, imageMentionQuery, imageMentionStart, imageMentionIndex, imageMaterialCategory, imageSelectedMaterialKeys, imageMaterialCategories, filteredImageMaterials, imagePromptResources, filteredImageMentionResources, mentionedImageResources, updateImageMention, selectImageMention, onImagePromptKeydown, removeImageMention, insertImageMention, removeImageRef, addImageRefToMaterials, addSelectedImageMaterials, prepareImageMentionedPrompt, imageSize, imageCount, imageSteps, imageCfg, imageSeed, imageFormat, imageCompression, imageRefFiles, imageGenerating, imageError, imageResults, imageRequestJson, imageLastRequestJson, editPrompt, editPromptNeg, editSize, editCount, editSteps, editCfg, editSeed, editFormat, editCompression, editImageFiles, editRefFiles, editMaskFile, editMaskInvert, editMaskGrow, editMaskFeather, editDenoise, editOptions, editGenerating, editError, editResults, editRequestJson, editLastRequestJson, menus, api, uploadFileToOss, loadHealth, loadModels, loadJobs, selectMenu, refreshAll, openDetail, onRefFiles, addVideoRefToMaterials, refKind, toggleRefAudio, prepareMentionedPrompt, submitVideo, jobId, jobStatus, openJob, deleteJob, remixJob, goRemix, freeVram, loadMaterials, uploadMaterials, deleteMaterial, copyMaterialUrl, useMaterialAsRef, onImageRefFiles, generateImage, readEditFiles, onEditImageFiles, onEditRefFiles, onEditMaskFile, editImage, uploadImageResultToOss, copyImageOssUrl, materialKind, formatMaterialDate, filteredMaterials, filteredModels, vramPct, loadedModel, detailJson, healthJson, jobJson, jobDone, jobRunning, formatBytes, formatMb, formatDate, formatDurationSeconds, jobElapsedSeconds, formatJobElapsed, formatJobStage, jobActualFrames, capList })
+  return reactive({ collapsed, activeMenu, tab, online, health, healthError, lastCheck, models, refmods, loading, error, query, selected, detail, detailLoading, prompt, promptNeg, size, seconds, steps, seed, videoModel, videoCfg, videoFrames, videoSampler, videoAudio, videoPreview, videoCrf, videoPixFmt, videoCodec, videoPreset, videoWindowFrames, videoWindowOverlap, videoWindowBlend, videoWindowRope, videoFirstFrame, videoLastFrame, videoFirstFrameName, videoLastFrameName, videoFirstFrameFile, videoLastFrameFile, videoFirstFrameOssUrl, videoLastFrameOssUrl, videoRefMode, setVideoRefMode, onFrameFile, clearFrame, videoKeyframeUntil, videoOptions, videoShots, videoPins, videoCustomJson, showVideoAdvanced, videoRequestJson, refFiles, promptTextarea, mentionOpen, mentionQuery, mentionStart, mentionIndex, promptResources, filteredMentionResources, mentionedResources, updateMention, selectMention, onPromptKeydown, removeMention, submitting, submitError, submitResult, jobs, jobsLoading, jobsError, selectedJob, jobDetail, jobError, actionMsg, remixPrompt, remixSize, remixSeconds, remixSteps, remixSeed, remixPromptNeg, remixModel, remixCfg, remixFrames, remixSampler, remixAudio, remixPreview, remixCrf, remixPixFmt, remixCodec, remixPreset, remixWindowFrames, remixWindowOverlap, remixWindowBlend, remixWindowRope, remixKeyframeUntil, remixPins, remixOptions, remixCustomJson, showRemixAdvanced, remixing, remixError, remixResult, materials, materialsLoading, materialsError, materialConfig, materialQuery, materialUploading, materialType, imagePrompt, imagePromptNeg, imagePromptTextarea, imageMentionOpen, imageMentionQuery, imageMentionStart, imageMentionIndex, imagePromptResources, filteredImageMentionResources, mentionedImageResources, updateImageMention, selectImageMention, onImagePromptKeydown, removeImageMention, insertImageMention, removeImageRef, addImageRefToMaterials, prepareImageMentionedPrompt, imageSize, imageCount, imageSteps, imageCfg, imageSeed, imageFormat, imageCompression, imageRefFiles, imageGenerating, imageError, imageResults, imageRequestJson, imageLastRequestJson, editPrompt, editPromptNeg, editSize, editCount, editSteps, editCfg, editSeed, editFormat, editCompression, editImageFiles, editRefFiles, editMaskFile, editMaskInvert, editMaskGrow, editMaskFeather, editDenoise, editOptions, editGenerating, editError, editResults, editRequestJson, editLastRequestJson, menus, api, uploadFileToOss, loadHealth, loadModels, loadJobs, selectMenu, refreshAll, openDetail, onRefFiles, addVideoRefToMaterials, refKind, toggleRefAudio, prepareMentionedPrompt, submitVideo, jobId, jobStatus, openJob, deleteJob, remixJob, goRemix, freeVram, loadMaterials, uploadMaterials, deleteMaterial, copyMaterialUrl, onImageRefFiles, generateImage, readEditFiles, onEditImageFiles, onEditRefFiles, onEditMaskFile, editImage, uploadImageResultToOss, copyImageOssUrl, materialKind, formatMaterialDate, filteredMaterials, filteredModels, vramPct, loadedModel, detailJson, healthJson, jobJson, jobDone, jobRunning, formatBytes, formatMb, formatDate, formatDurationSeconds, jobElapsedSeconds, formatJobElapsed, formatJobStage, jobActualFrames, capList })
 }

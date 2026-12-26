@@ -14,7 +14,7 @@ const s = useAppState()
 <template>
   <div class='layout'>
     <aside class='drawer' :class='{ collapsed: s.collapsed }'>
-      <div class='brand-row'>
+      <div class='brand-row' title='服务状态' @click='s.selectMenu("health")'>
         <div class='brand hide'>tela-ui</div>
         <span class='dot' :class='{ on: s.online, off: !s.online }' :title='s.online ? "服务器可正常访问" : "服务器不可访问"'></span>
         <button class='icon-btn hide' @click='s.collapsed = true' title='收起抽屉'>‹</button>

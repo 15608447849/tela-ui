@@ -58,7 +58,7 @@ const s = useAppState()
           </details>
           <label v-if="s.videoRefMode === 'refs'" class='field'><span>Ref 参考图/视频/音频文件（multipart 文件上传提交）</span><input type='file' accept='image/*,video/*,audio/*' multiple @change='s.onRefFiles' /></label>
           <div v-if="s.videoRefMode === 'refs' && s.refFiles.length" style='display:flex;flex-wrap:wrap;gap:10px'>
-            <article v-for='(f, i) in s.refFiles' :key='i' style='width:160px;padding:8px;border:1px solid #dbe3ee;border-radius:12px;background:#fff;text-align:center;box-shadow:0 2px 8px rgba(15,23,42,.05)'>
+            <article v-for='(f, i) in s.refFiles' :key='i' style='width:min(160px,calc(50% - 5px));padding:8px;border:1px solid #dbe3ee;border-radius:12px;background:#fff;text-align:center;box-shadow:0 2px 8px rgba(15,23,42,.05)'>
               <img v-if="s.refKind(f) === 'image'" :src='f.data || f.ossUrl' :alt='f.name' style='width:100%;height:96px;object-fit:cover;border-radius:8px;background:#f1f5f9;display:block' />
               <video v-else-if="s.refKind(f) === 'video'" :src='f.data || f.ossUrl' muted preload='metadata' style='width:100%;height:96px;object-fit:cover;border-radius:8px;background:#000;display:block'></video>
               <div v-else-if="s.refKind(f) === 'audio'" style='height:96px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;border-radius:8px;background:#eff6ff;color:#2563eb'>
