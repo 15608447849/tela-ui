@@ -53,7 +53,6 @@ function createAppState() {
   const videoFirstFrameOssUrl = ref('')
   const videoLastFrameOssUrl = ref('')
   const videoRefMode = ref('refs')
-  const videoUploadOss = ref(true)
   function setVideoRefMode(mode) { videoRefMode.value = mode; if (mode === 'frames') showVideoAdvanced.value = true }
   function onFrameFile(ev, which) {
     const file = Array.from(ev.target.files || [])[0]
@@ -363,7 +362,7 @@ function createAppState() {
     if (files.length) videoRefMode.value = 'refs'
     files.forEach(file => {
       const reader = new FileReader()
-      reader.onload = () => refFiles.value.push({ name: file.name, file, type: file.type, size: file.size, data: String(reader.result || ''), ossUrl: '', playing: false })
+      reader.onload = () => refFiles.value.push({ name: file.name, file, type: file.type, size: file.size, data: String(reader.result || ''), ossUrl: '', playing: false, uploading: false, ossError: '' })
       reader.readAsDataURL(file)
     })
     ev.target.value = ''
@@ -398,7 +397,7 @@ function createAppState() {
   function prepareMentionedPrompt() {
     mentionedResources.value.forEach(r => {
       if (r.material && !refFiles.value.some(f => f.ossUrl === r.material.url || f.name === r.label)) {
-        refFiles.value.push({ name: r.material.name, type: r.material.type, size: r.material.size, data: '', ossUrl: r.material.url, playing: false })
+        refFiles.value.push({ name: r.material.name, type: r.material.type, size: r.material.size, data: '', ossUrl: r.material.url, playing: false, uploading: false, ossError: '' })
       }
     })
     const counters = {}
@@ -414,6 +413,18 @@ function createAppState() {
       text = text.split('@' + label).join(placeholder)
     })
     return text
+  }
+
+  async function ensureVideoRefData(f) {
+    if (!f || f.file || f.data) return
+    if (!f.ossUrl) return
+    const r = await fetch(f.ossUrl)
+    if (!r.ok) throw new Error('下载素材失败：HTTP ' + r.status + '（' + f.name + '）')
+    const blob = await r.blob()
+    if (!f.type && blob.type) f.type = blob.type
+    if (!f.size && blob.size) f.size = blob.size
+    try { f.file = new File([blob], f.name || 'ref', { type: f.type || blob.type || 'application/octet-stream' }) }
+    catch { f.data = await blobToDataUrl(blob) }
   }
 
   async function submitVideo() {
@@ -468,7 +479,7 @@ function createAppState() {
         if (!custom || Array.isArray(custom) || typeof custom !== 'object') throw new Error('自定义 JSON 必须是对象')
         Object.assign(payload, custom)
       }
-      const refs = videoRefMode.value === 'refs' ? refFiles.value.map(f => f.data || f.ossUrl).filter(Boolean) : []
+      const refs = videoRefMode.value === 'refs' ? refFiles.value.map(f => f.data).filter(Boolean) : []
       if (refs.length) payload.refs = refs
       else if (videoRefMode.value === 'frames') delete payload.refs
     } catch (e) {
@@ -477,6 +488,12 @@ function createAppState() {
     }
     submitting.value = true
     try {
+      if (videoRefMode.value === 'refs') {
+        try { await Promise.all(refFiles.value.map(f => ensureVideoRefData(f))) }
+        catch (e) { throw new Error('素材库 Ref 转换失败：' + e.message + '。后端 refs 不接受 OSS URL（会报 local file paths are not allowed over HTTP for refs），请确认素材可跨域下载，或改为本地上传该文件。') }
+        const dataRefs = refFiles.value.filter(f => !f.file).map(f => f.data).filter(Boolean)
+        if (dataRefs.length) payload.refs = dataRefs; else delete payload.refs
+      }
       const refFileItems = videoRefMode.value === 'refs' ? refFiles.value.filter(f => f.file) : []
       const frameFiles = videoRefMode.value === 'frames' ? [['first_frame', videoFirstFrameFile.value, videoFirstFrameOssUrl], ['last_frame', videoLastFrameFile.value, videoLastFrameOssUrl]] : []
       const hasLocalFiles = refFileItems.length > 0 || frameFiles.some(item => item[1])
@@ -517,7 +534,7 @@ function createAppState() {
         if (Array.isArray(payload.videos)) payload.videos.forEach(v => { estimatedBytes += 128 + (typeof v === 'string' ? v.length : JSON.stringify(v).length) })
         if (videoRefMode.value === 'refs') {
           refFileItems.forEach(f => { estimatedBytes += f.file.size + f.name.length + 256 })
-          refFiles.value.filter(f => !f.file && (f.data || f.ossUrl)).forEach(f => { estimatedBytes += (f.data || f.ossUrl).length + 128 })
+          refFiles.value.filter(f => !f.file && f.data).forEach(f => { estimatedBytes += f.data.length + 128 })
           if (!refFiles.value.length && Array.isArray(payload.refs)) payload.refs.forEach(v => { estimatedBytes += 128 + (typeof v === 'string' ? v.length : JSON.stringify(v).length) })
         }
         frameFiles.forEach(([k, file]) => { estimatedBytes += file ? file.size + file.name.length + 256 : (payload[k] ? String(payload[k]).length + 128 : 0) })
@@ -525,10 +542,6 @@ function createAppState() {
       if (estimatedBytes > MAX_BODY) throw new Error('客户端校验：请求体估算 ' + (estimatedBytes / 1024 / 1024).toFixed(1) + ' MiB，超过默认上限 256 MiB；请减少引用文件或压缩后再提交')
       let d
       if (hasLocalFiles) {
-        if (videoUploadOss.value) {
-          for (const f of refFileItems) if (!f.ossUrl) f.ossUrl = await uploadFileToOss(f.file)
-          for (const item of frameFiles) if (item[1] && !item[2].value) item[2].value = await uploadFileToOss(item[1])
-        }
         const form = new FormData()
         Object.entries(payload).forEach(([k, v]) => {
           if (['refs', 'videos', 'first_frame', 'last_frame'].includes(k) || v === undefined || v === null) return
@@ -538,7 +551,7 @@ function createAppState() {
         if (Array.isArray(payload.videos)) payload.videos.forEach(v => form.append('video', typeof v === 'string' ? v : JSON.stringify(v)))
         refFileItems.forEach(f => form.append('ref', f.file, f.name))
         if (videoRefMode.value === 'refs') {
-          refFiles.value.filter(f => !f.file && (f.data || f.ossUrl)).forEach(f => form.append('ref', f.data || f.ossUrl))
+          refFiles.value.filter(f => !f.file && f.data).forEach(f => form.append('ref', f.data))
           if (!refFiles.value.length && Array.isArray(payload.refs)) payload.refs.forEach(v => form.append('ref', typeof v === 'string' ? v : JSON.stringify(v)))
         }
         frameFiles.forEach(([k, file]) => { if (file) form.append(k, file, file.name); else if (payload[k]) form.append(k, payload[k]) })
@@ -705,7 +718,7 @@ function createAppState() {
         reader.readAsDataURL(blob)
       })
       videoRefMode.value = 'refs'
-      refFiles.value.push({ name: m.name, type: m.type, size: m.size, data, ossUrl: m.url, playing: false })
+      refFiles.value.push({ name: m.name, type: m.type, size: m.size, data, ossUrl: m.url, playing: false, uploading: false, ossError: '' })
       selectMenu('generate')
       actionMsg.value = '已将素材加入 Ref 参考文件：' + m.name
     } catch (e) {
@@ -770,6 +783,13 @@ function createAppState() {
     if (!f || !f.file || f.ossUrl || f.uploading) return
     f.uploading = true; f.ossError = ''
     try { f.ossUrl = await uploadFileToOss(f.file); actionMsg.value = '已添加参考图片到素材库：' + f.name; loadMaterials() }
+    catch (e) { f.ossError = e.message }
+    finally { f.uploading = false }
+  }
+  async function addVideoRefToMaterials(f) {
+    if (!f || !f.file || f.ossUrl || f.uploading) return
+    f.uploading = true; f.ossError = ''
+    try { f.ossUrl = await uploadFileToOss(f.file); actionMsg.value = '已上传 Ref 文件到 OSS 素材库：' + f.name; loadMaterials() }
     catch (e) { f.ossError = e.message }
     finally { f.uploading = false }
   }
@@ -1012,5 +1032,27 @@ function createAppState() {
     }, 5000)
   })
   onBeforeUnmount(() => clearInterval(timer))
-  return reactive({ collapsed, activeMenu, tab, online, health, healthError, lastCheck, models, refmods, loading, error, query, selected, detail, detailLoading, prompt, promptNeg, size, seconds, steps, seed, videoModel, videoCfg, videoFrames, videoSampler, videoAudio, videoPreview, videoCrf, videoPixFmt, videoCodec, videoPreset, videoWindowFrames, videoWindowOverlap, videoWindowBlend, videoWindowRope, videoFirstFrame, videoLastFrame, videoFirstFrameName, videoLastFrameName, videoFirstFrameFile, videoLastFrameFile, videoFirstFrameOssUrl, videoLastFrameOssUrl, videoRefMode, videoUploadOss, setVideoRefMode, onFrameFile, clearFrame, videoKeyframeUntil, videoOptions, videoShots, videoPins, videoCustomJson, showVideoAdvanced, refFiles, promptTextarea, mentionOpen, mentionQuery, mentionStart, mentionIndex, promptResources, filteredMentionResources, mentionedResources, updateMention, selectMention, onPromptKeydown, removeMention, submitting, submitError, submitResult, jobs, jobsLoading, jobsError, selectedJob, jobDetail, jobError, actionMsg, remixPrompt, remixSize, remixSeconds, remixSteps, remixSeed, remixing, remixError, remixResult, materials, materialsLoading, materialsError, materialConfig, materialQuery, materialUploading, materialType, imagePrompt, imagePromptNeg, imagePromptTextarea, imageMentionOpen, imageMentionQuery, imageMentionStart, imageMentionIndex, imageMaterialCategory, imageSelectedMaterialKeys, imageMaterialCategories, filteredImageMaterials, imagePromptResources, filteredImageMentionResources, mentionedImageResources, updateImageMention, selectImageMention, onImagePromptKeydown, removeImageMention, insertImageMention, removeImageRef, addImageRefToMaterials, addSelectedImageMaterials, prepareImageMentionedPrompt, imageSize, imageCount, imageSteps, imageCfg, imageSeed, imageFormat, imageCompression, imageRefFiles, imageGenerating, imageError, imageResults, imageRequestJson, imageLastRequestJson, editPrompt, editPromptNeg, editSize, editCount, editSteps, editCfg, editSeed, editFormat, editCompression, editImageFiles, editRefFiles, editMaskFile, editMaskInvert, editMaskGrow, editMaskFeather, editDenoise, editOptions, editGenerating, editError, editResults, editRequestJson, editLastRequestJson, menus, api, uploadFileToOss, loadHealth, loadModels, loadJobs, selectMenu, refreshAll, openDetail, onRefFiles, refKind, toggleRefAudio, prepareMentionedPrompt, submitVideo, jobId, jobStatus, openJob, deleteJob, remixJob, freeVram, loadMaterials, uploadMaterials, deleteMaterial, copyMaterialUrl, useMaterialAsRef, onImageRefFiles, generateImage, readEditFiles, onEditImageFiles, onEditRefFiles, onEditMaskFile, editImage, uploadImageResultToOss, copyImageOssUrl, materialKind, formatMaterialDate, filteredMaterials, filteredModels, vramPct, loadedModel, detailJson, healthJson, jobJson, jobDone, jobRunning, formatBytes, formatMb, formatDate, capList })
+  const videoRequestJson = computed(() => {
+    const payload = { prompt: prompt.value.trim(), size: size.value, seconds: Number(seconds.value), steps: Number(steps.value) }
+    if (promptNeg.value.trim()) payload.prompt_neg = promptNeg.value.trim()
+    const add = (k, v, num) => { if (v !== '' && v !== null && String(v).trim()) payload[k] = num ? Number(v) : String(v).trim() }
+    add('seed', seed.value, true); add('model', videoModel.value); add('cfg', videoCfg.value, true)
+    add('frames', videoFrames.value, true); if (payload.frames !== undefined) delete payload.seconds
+    add('sampler', videoSampler.value); add('audio', videoAudio.value); add('preview', videoPreview.value)
+    add('crf', videoCrf.value, true); add('pix_fmt', videoPixFmt.value); add('video_codec', videoCodec.value)
+    add('video_preset', videoPreset.value); add('window_frames', videoWindowFrames.value, true)
+    add('window_overlap', videoWindowOverlap.value, true); add('window_blend', videoWindowBlend.value, true)
+    add('window_rope', videoWindowRope.value); add('keyframe_until', videoKeyframeUntil.value, true)
+    const opts = videoOptions.value.split(/\n+/).map(s => s.trim()).filter(Boolean)
+    if (opts.length) payload.options = opts
+    for (const [k, v] of [['shots', videoShots.value], ['pins', videoPins.value]]) {
+      if (v.trim()) { try { payload[k] = JSON.parse(v) } catch { payload[k] = v.trim() } }
+    }
+    if (videoCustomJson.value.trim()) { try { Object.assign(payload, JSON.parse(videoCustomJson.value)) } catch { payload._custom_json = videoCustomJson.value.trim() } }
+    payload.ref_mode = videoRefMode.value
+    if (videoRefMode.value === 'refs') payload.refs = refFiles.value.map(f => f.name)
+    else { if (videoFirstFrameName.value || videoFirstFrame.value) payload.first_frame = videoFirstFrameName.value || '(data URI)'; if (videoLastFrameName.value || videoLastFrame.value) payload.last_frame = videoLastFrameName.value || '(data URI)' }
+    return JSON.stringify(payload, null, 2)
+  })
+  return reactive({ collapsed, activeMenu, tab, online, health, healthError, lastCheck, models, refmods, loading, error, query, selected, detail, detailLoading, prompt, promptNeg, size, seconds, steps, seed, videoModel, videoCfg, videoFrames, videoSampler, videoAudio, videoPreview, videoCrf, videoPixFmt, videoCodec, videoPreset, videoWindowFrames, videoWindowOverlap, videoWindowBlend, videoWindowRope, videoFirstFrame, videoLastFrame, videoFirstFrameName, videoLastFrameName, videoFirstFrameFile, videoLastFrameFile, videoFirstFrameOssUrl, videoLastFrameOssUrl, videoRefMode, setVideoRefMode, onFrameFile, clearFrame, videoKeyframeUntil, videoOptions, videoShots, videoPins, videoCustomJson, showVideoAdvanced, videoRequestJson, refFiles, promptTextarea, mentionOpen, mentionQuery, mentionStart, mentionIndex, promptResources, filteredMentionResources, mentionedResources, updateMention, selectMention, onPromptKeydown, removeMention, submitting, submitError, submitResult, jobs, jobsLoading, jobsError, selectedJob, jobDetail, jobError, actionMsg, remixPrompt, remixSize, remixSeconds, remixSteps, remixSeed, remixing, remixError, remixResult, materials, materialsLoading, materialsError, materialConfig, materialQuery, materialUploading, materialType, imagePrompt, imagePromptNeg, imagePromptTextarea, imageMentionOpen, imageMentionQuery, imageMentionStart, imageMentionIndex, imageMaterialCategory, imageSelectedMaterialKeys, imageMaterialCategories, filteredImageMaterials, imagePromptResources, filteredImageMentionResources, mentionedImageResources, updateImageMention, selectImageMention, onImagePromptKeydown, removeImageMention, insertImageMention, removeImageRef, addImageRefToMaterials, addSelectedImageMaterials, prepareImageMentionedPrompt, imageSize, imageCount, imageSteps, imageCfg, imageSeed, imageFormat, imageCompression, imageRefFiles, imageGenerating, imageError, imageResults, imageRequestJson, imageLastRequestJson, editPrompt, editPromptNeg, editSize, editCount, editSteps, editCfg, editSeed, editFormat, editCompression, editImageFiles, editRefFiles, editMaskFile, editMaskInvert, editMaskGrow, editMaskFeather, editDenoise, editOptions, editGenerating, editError, editResults, editRequestJson, editLastRequestJson, menus, api, uploadFileToOss, loadHealth, loadModels, loadJobs, selectMenu, refreshAll, openDetail, onRefFiles, addVideoRefToMaterials, refKind, toggleRefAudio, prepareMentionedPrompt, submitVideo, jobId, jobStatus, openJob, deleteJob, remixJob, freeVram, loadMaterials, uploadMaterials, deleteMaterial, copyMaterialUrl, useMaterialAsRef, onImageRefFiles, generateImage, readEditFiles, onEditImageFiles, onEditRefFiles, onEditMaskFile, editImage, uploadImageResultToOss, copyImageOssUrl, materialKind, formatMaterialDate, filteredMaterials, filteredModels, vramPct, loadedModel, detailJson, healthJson, jobJson, jobDone, jobRunning, formatBytes, formatMb, formatDate, capList })
 }

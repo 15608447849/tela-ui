@@ -80,8 +80,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
                 <button class='link-btn image-ref-remove' @click='s.editMaskFile = null'>移除</button>
               </article>
             </div>
-            <details open style='border:1px solid #dbe3ee;border-radius:14px;background:#0f172a;padding:14px 16px'>
-              <summary style='cursor:pointer;color:#e2e8f0;font-weight:700'>请求参数 Body / JSON 预览（编辑前实时更新）</summary>
+            <details open style='border:1px solid #dbe3ee;border-radius:14px;background:#ffffff;padding:14px 16px'>
+              <summary style='cursor:pointer;color:#000000;font-weight:700'>请求参数 Body / JSON 预览（编辑前实时更新）</summary>
               <p style='color:#94a3b8;margin:10px 0;font-size:13px;line-height:1.6'>文件以 multipart/form-data 二进制上传，预览中仅显示文件名。</p>
               <pre style='margin:0;max-height:420px;overflow:auto;white-space:pre-wrap;word-break:break-all;background:#020617;border:1px solid #1e293b;border-radius:10px;padding:14px;color:#f8fafc;font-size:13px;line-height:1.6'>{{ s.editRequestJson }}</pre>
               <template v-if='s.editLastRequestJson && s.editLastRequestJson !== s.editRequestJson'><p style='color:#94a3b8;margin:14px 0 8px;font-size:13px'>上次实际发送的请求 Body：</p><pre style='margin:0;max-height:420px;overflow:auto;white-space:pre-wrap;word-break:break-all;background:#020617;border:1px solid #1e293b;border-radius:10px;padding:14px;color:#f8fafc;font-size:13px;line-height:1.6'>{{ s.editLastRequestJson }}</pre></template>

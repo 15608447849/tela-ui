@@ -66,8 +66,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
                 <p v-if='f.ossError' class='error'>{{ f.ossError }}</p>
               </article>
             </div>
-            <details open style='border:1px solid #dbe3ee;border-radius:14px;background:#0f172a;padding:14px 16px'>
-              <summary style='cursor:pointer;color:#e2e8f0;font-weight:700'>请求参数 Body / JSON 预览（生成前实时更新）</summary>
+            <details open style='border:1px solid #dbe3ee;border-radius:14px;background:#ffffff;padding:14px 16px'>
+              <summary style='cursor:pointer;color:#000000;font-weight:700'>请求参数 Body / JSON 预览（生成前实时更新）</summary>
               <p style='color:#94a3b8;margin:10px 0;font-size:13px;line-height:1.6'>POST /v1/images/generations · Content-Type: application/json。Prompt 中的 @引用会按实际发送内容转换为 &lt;Picture N&gt;；Ref（包括素材库图片）实际以 data URI 发送，界面中仅截断显示；不会直接发送 OSS URL，因为后端会将其误判为本地文件路径并拒绝（local file paths are not allowed over HTTP for refs）。</p>
               <pre style='margin:0;max-height:420px;overflow:auto;white-space:pre-wrap;word-break:break-all;background:#020617;border:1px solid #1e293b;border-radius:10px;padding:14px;color:#f8fafc;font-size:13px;line-height:1.6'>{{ s.imageRequestJson }}</pre>
               <template v-if='s.imageLastRequestJson && s.imageLastRequestJson !== s.imageRequestJson'><p style='color:#94a3b8;margin:14px 0 8px;font-size:13px'>上次实际发送的请求 Body：</p><pre style='margin:0;max-height:420px;overflow:auto;white-space:pre-wrap;word-break:break-all;background:#020617;border:1px solid #1e293b;border-radius:10px;padding:14px;color:#f8fafc;font-size:13px;line-height:1.6'>{{ s.imageLastRequestJson }}</pre></template>
