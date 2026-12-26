@@ -63,7 +63,9 @@ code { background: #fff; border: 1px solid #dbe3ee; color: #2563eb; padding: 5px
 .field { display: grid; gap: 7px; font-weight: 600; color: #334155; }
 .field input, .field textarea, .field select { width: 100%; padding: 11px 14px; border-radius: 11px; border: 1px solid #d7e0ec; background: #fff; color: #1e293b; font-size: 15px; font-family: inherit; }
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.task-layout { display: grid; grid-template-columns: minmax(300px, 5fr) 7fr; gap: 18px; align-items: start; }
+.task-layout { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 18px; align-items: start; }
+.task-layout > *, .task-layout .card, .task-layout .panel { min-width: 0; }
+.task-layout .cards.one-col { grid-template-columns: minmax(0, 1fr); }
 .row { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
 .job-video { width: 100%; max-height: 560px; background: #000; border-radius: 14px; }
 .link-btn { border: 0; background: transparent; color: #b91c1c; cursor: pointer; }
