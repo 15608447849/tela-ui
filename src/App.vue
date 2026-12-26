@@ -3,6 +3,7 @@ import VideoGenerateView from './views/VideoGenerateView.vue'
 import ImageGenerateView from './views/ImageGenerateView.vue'
 import ImageEditView from './views/ImageEditView.vue'
 import MaterialsView from './views/MaterialsView.vue'
+import RemixView from './views/RemixView.vue'
 import TasksView from './views/TasksView.vue'
 import HealthView from './views/HealthView.vue'
 import { useAppState } from './composables/useAppState.js'
@@ -36,7 +37,7 @@ const s = useAppState()
         <p v-else class='muted'>{{ s.healthError || '正在连接 http://127.0.0.1:8765 …' }}</p>
       </section>
       <nav class='menu'>
-        <button v-for='item in s.menus' :key='item.key' :class='{ active: s.activeMenu === item.key, "menu-push": item.key === "tasks" }' @click='s.selectMenu(item.key)'>
+        <button v-for='item in s.menus' :key='item.key' :class='{ active: s.activeMenu === item.key, "menu-push": item.key === "materials" }' @click='s.selectMenu(item.key)'>
           <span class='menu-icon'>{{ item.icon }}</span><span class='hide'>{{ item.label }}</span>
         </button>
       </nav>
@@ -49,6 +50,7 @@ const s = useAppState()
       <ImageGenerateView v-else-if="s.activeMenu === 'image'" />
       <ImageEditView v-else-if="s.activeMenu === 'image-edit'" />
       <MaterialsView v-else-if="s.activeMenu === 'materials'" />
+      <RemixView v-else-if="s.activeMenu === 'remix'" />
       <TasksView v-else-if="s.activeMenu === 'tasks'" />
       <HealthView v-else />
     </main>
