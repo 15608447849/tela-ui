@@ -28,7 +28,7 @@ function createAppState() {
   const promptNeg = ref('')
   const size = ref('736x1280')
   const seconds = ref(5)
-  const steps = ref(20)
+  const steps = ref('')
   const seed = ref('')
   const videoModel = ref('')
   const videoCfg = ref('')
@@ -146,6 +146,26 @@ function createAppState() {
   const remixSeconds = ref('')
   const remixSteps = ref('')
   const remixSeed = ref('')
+  const remixPromptNeg = ref('')
+  const remixModel = ref('')
+  const remixCfg = ref('')
+  const remixFrames = ref('')
+  const remixSampler = ref('')
+  const remixAudio = ref('')
+  const remixPreview = ref('')
+  const remixCrf = ref('')
+  const remixPixFmt = ref('')
+  const remixCodec = ref('')
+  const remixPreset = ref('')
+  const remixWindowFrames = ref('')
+  const remixWindowOverlap = ref('')
+  const remixWindowBlend = ref('')
+  const remixWindowRope = ref('')
+  const remixKeyframeUntil = ref('')
+  const remixPins = ref('')
+  const remixOptions = ref('')
+  const remixCustomJson = ref('')
+  const showRemixAdvanced = ref(false)
   const remixing = ref(false)
   const remixError = ref('')
   const remixResult = ref(null)
@@ -159,7 +179,7 @@ function createAppState() {
   const imagePrompt = ref('')
   const imageSize = ref('736x1280')
   const imageCount = ref(4)
-  const imageSteps = ref(20)
+  const imageSteps = ref('')
   const imageCfg = ref('')
   const imageSeed = ref('')
   const imageFormat = ref('png')
@@ -209,7 +229,7 @@ function createAppState() {
       ...(imagePromptNeg.value.trim() ? { prompt_neg: imagePromptNeg.value.trim() } : {}),
       size: String(imageSize.value).trim(),
       n: Math.min(10, Math.max(1, Number(imageCount.value) || 1)),
-      steps: Number(imageSteps.value),
+      ...(imageSteps.value !== '' && imageSteps.value !== null ? { steps: Number(imageSteps.value) } : {}),
       output_format: imageFormat.value,
       response_format: 'b64_json'
     }
@@ -227,7 +247,7 @@ function createAppState() {
   const editPromptNeg = ref('')
   const editSize = ref('1216x1664')
   const editCount = ref(1)
-  const editSteps = ref(20)
+  const editSteps = ref('')
   const editCfg = ref('')
   const editSeed = ref('')
   const editFormat = ref('png')
@@ -248,7 +268,7 @@ function createAppState() {
     const optionsParts = []
     if (editOptions.value.trim()) optionsParts.push(...editOptions.value.split(',').map(v => v.trim()).filter(Boolean))
     if (editDenoise.value !== '' && editDenoise.value !== null) optionsParts.push('denoise=' + Number(editDenoise.value))
-    const payload = { prompt: editPrompt.value.trim(), ...(editPromptNeg.value.trim() ? { prompt_neg: editPromptNeg.value.trim() } : {}), size: String(editSize.value).trim(), n: Math.min(10, Math.max(1, Number(editCount.value) || 1)), steps: Number(editSteps.value), output_format: editFormat.value, response_format: 'b64_json' }
+    const payload = { prompt: editPrompt.value.trim(), ...(editPromptNeg.value.trim() ? { prompt_neg: editPromptNeg.value.trim() } : {}), size: String(editSize.value).trim(), n: Math.min(10, Math.max(1, Number(editCount.value) || 1)), ...(editSteps.value !== '' && editSteps.value !== null ? { steps: Number(editSteps.value) } : {}), output_format: editFormat.value, response_format: 'b64_json' }
     if (editCfg.value !== '' && editCfg.value !== null) payload.cfg = Number(editCfg.value)
     if (editSeed.value !== '' && editSeed.value !== null) payload.seed = Number(editSeed.value)
     if (editCompression.value !== '' && editCompression.value !== null) payload.output_compression = Math.min(100, Math.max(0, Number(editCompression.value)))
@@ -434,7 +454,7 @@ function createAppState() {
     submitResult.value = null
     if (!prompt.value.trim()) { submitError.value = '请填写 Prompt 提示词'; return }
     if (videoRefMode.value === 'frames' && mentionedResources.value.length) { submitError.value = 'Prompt 中 @ 引用的资源需要使用“普通引用 refs”模式，首尾帧模式不会提交这些引用'; return }
-    const payload = { prompt: videoRefMode.value === 'refs' ? prepareMentionedPrompt() : prompt.value.trim(), size: size.value, seconds: Number(seconds.value), steps: Number(steps.value) }
+    const payload = { prompt: videoRefMode.value === 'refs' ? prepareMentionedPrompt() : prompt.value.trim(), size: size.value, seconds: Number(seconds.value), ...(steps.value !== '' && steps.value !== null ? { steps: Number(steps.value) } : {}) }
     try {
       if (promptNeg.value.trim()) payload.prompt_neg = promptNeg.value.trim()
       if (seed.value !== '' && seed.value !== null) payload.seed = Number(seed.value)
@@ -589,6 +609,25 @@ function createAppState() {
         remixSeconds.value = jobDetail.value?.seconds ?? ''
         remixSteps.value = jobDetail.value?.steps ?? ''
         remixSeed.value = jobDetail.value?.seed ?? ''
+        remixPromptNeg.value = jobDetail.value?.prompt_neg ?? ''
+        remixModel.value = jobDetail.value?.model ?? ''
+        remixCfg.value = jobDetail.value?.cfg ?? ''
+        remixFrames.value = jobDetail.value?.frames ?? ''
+        remixSampler.value = jobDetail.value?.sampler ?? ''
+        remixAudio.value = jobDetail.value?.audio ?? ''
+        remixPreview.value = jobDetail.value?.preview === undefined || jobDetail.value?.preview === null ? '' : String(jobDetail.value.preview)
+        remixCrf.value = jobDetail.value?.crf ?? ''
+        remixPixFmt.value = jobDetail.value?.pix_fmt ?? ''
+        remixCodec.value = jobDetail.value?.video_codec ?? ''
+        remixPreset.value = jobDetail.value?.video_preset ?? ''
+        remixWindowFrames.value = jobDetail.value?.window_frames ?? ''
+        remixWindowOverlap.value = jobDetail.value?.window_overlap ?? ''
+        remixWindowBlend.value = jobDetail.value?.window_blend ?? ''
+        remixWindowRope.value = jobDetail.value?.window_rope ?? ''
+        remixKeyframeUntil.value = jobDetail.value?.keyframe_until ?? ''
+        remixPins.value = jobDetail.value?.pins ? JSON.stringify(jobDetail.value.pins) : ''
+        remixOptions.value = Array.isArray(jobDetail.value?.options) ? jobDetail.value.options.join(String.fromCharCode(10)) : (jobDetail.value?.options || '')
+        remixCustomJson.value = ''
         remixError.value = ''
         remixResult.value = null
       }
@@ -623,11 +662,32 @@ function createAppState() {
       if (!Number.isFinite(n)) throw new Error(key + ' 必须是数字')
       payload[key] = integer ? Math.trunc(n) : n
     }
+    const str = (key, val) => { if (String(val || '').trim()) payload[key] = String(val).trim() }
     remixing.value = true
     try {
       num('seconds', remixSeconds.value)
       num('steps', remixSteps.value, true)
       num('seed', remixSeed.value, true)
+      str('prompt_neg', remixPromptNeg.value)
+      str('model', remixModel.value)
+      num('cfg', remixCfg.value)
+      num('frames', remixFrames.value, true)
+      str('sampler', remixSampler.value)
+      str('audio', remixAudio.value)
+      if (String(remixPreview.value).trim()) { const p = String(remixPreview.value).trim(); payload.preview = p === 'true' ? true : p === 'false' ? false : p }
+      num('crf', remixCrf.value, true)
+      str('pix_fmt', remixPixFmt.value)
+      str('video_codec', remixCodec.value)
+      str('video_preset', remixPreset.value)
+      num('window_frames', remixWindowFrames.value, true)
+      num('window_overlap', remixWindowOverlap.value, true)
+      num('window_blend', remixWindowBlend.value)
+      if (String(remixWindowRope.value).trim()) { const rv = String(remixWindowRope.value).trim(); payload.window_rope = Number.isFinite(Number(rv)) ? Number(rv) : rv }
+      num('keyframe_until', remixKeyframeUntil.value)
+      if (String(remixPins.value).trim()) payload.pins = JSON.parse(remixPins.value)
+      const opts = String(remixOptions.value || '').split(String.fromCharCode(10)).map(x => x.trim()).filter(Boolean); if (opts.length) payload.options = opts
+      if (String(remixCustomJson.value).trim()) { const custom = JSON.parse(remixCustomJson.value); if (!custom || Array.isArray(custom) || typeof custom !== 'object') throw new Error('自定义 JSON 必须是对象'); Object.assign(payload, custom) }
+      if (payload.frames !== undefined) delete payload.seconds
       const sourceId = selectedJob.value
       const d = await api('/v1/videos/' + encodeURIComponent(sourceId) + '/remix', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
       remixResult.value = d
@@ -648,6 +708,24 @@ function createAppState() {
     if (remixSeconds.value === '') remixSeconds.value = jobDetail.value?.seconds ?? ''
     if (remixSteps.value === '') remixSteps.value = jobDetail.value?.steps ?? ''
     if (remixSeed.value === '') remixSeed.value = jobDetail.value?.seed ?? ''
+    if (remixPromptNeg.value === '') remixPromptNeg.value = jobDetail.value?.prompt_neg ?? ''
+    if (remixModel.value === '') remixModel.value = jobDetail.value?.model ?? ''
+    if (remixCfg.value === '') remixCfg.value = jobDetail.value?.cfg ?? ''
+    if (remixFrames.value === '') remixFrames.value = jobDetail.value?.frames ?? ''
+    if (remixSampler.value === '') remixSampler.value = jobDetail.value?.sampler ?? ''
+    if (remixAudio.value === '') remixAudio.value = jobDetail.value?.audio ?? ''
+    if (remixPreview.value === '') remixPreview.value = jobDetail.value?.preview === undefined || jobDetail.value?.preview === null ? '' : String(jobDetail.value.preview)
+    if (remixCrf.value === '') remixCrf.value = jobDetail.value?.crf ?? ''
+    if (remixPixFmt.value === '') remixPixFmt.value = jobDetail.value?.pix_fmt ?? ''
+    if (remixCodec.value === '') remixCodec.value = jobDetail.value?.video_codec ?? ''
+    if (remixPreset.value === '') remixPreset.value = jobDetail.value?.video_preset ?? ''
+    if (remixWindowFrames.value === '') remixWindowFrames.value = jobDetail.value?.window_frames ?? ''
+    if (remixWindowOverlap.value === '') remixWindowOverlap.value = jobDetail.value?.window_overlap ?? ''
+    if (remixWindowBlend.value === '') remixWindowBlend.value = jobDetail.value?.window_blend ?? ''
+    if (remixWindowRope.value === '') remixWindowRope.value = jobDetail.value?.window_rope ?? ''
+    if (remixKeyframeUntil.value === '') remixKeyframeUntil.value = jobDetail.value?.keyframe_until ?? ''
+    if (remixPins.value === '') remixPins.value = jobDetail.value?.pins ? JSON.stringify(jobDetail.value.pins) : ''
+    if (remixOptions.value === '') remixOptions.value = Array.isArray(jobDetail.value?.options) ? jobDetail.value.options.join(String.fromCharCode(10)) : (jobDetail.value?.options || '')
     selectMenu('remix')
   }
 
@@ -863,7 +941,7 @@ function createAppState() {
       ...(imagePromptNeg.value.trim() ? { prompt_neg: imagePromptNeg.value.trim() } : {}),
       size: imageSize.value,
       n: Number(imageCount.value),
-      steps: Number(imageSteps.value),
+      ...(imageSteps.value !== '' && imageSteps.value !== null ? { steps: Number(imageSteps.value) } : {}),
       output_format: imageFormat.value,
       response_format: 'b64_json'
     }
@@ -934,7 +1012,7 @@ function createAppState() {
         if (editPromptNeg.value.trim()) form.append('prompt_neg', editPromptNeg.value.trim())
         form.append('size', editSize.value)
         form.append('n', String(Number(editCount.value)))
-        form.append('steps', String(Number(editSteps.value)))
+        if (editSteps.value !== '' && editSteps.value !== null) form.append('steps', String(Number(editSteps.value)))
         form.append('output_format', editFormat.value)
         form.append('response_format', 'b64_json')
         if (editCfg.value !== '' && editCfg.value !== null) form.append('cfg', String(Number(editCfg.value)))
@@ -1033,6 +1111,43 @@ function createAppState() {
   }
   function formatMb(n) { return n == null ? '-' : (n / 1024).toFixed(1) + ' GB' }
   function formatDate(sec) { return sec ? new Date(sec * 1000).toLocaleString('zh-CN', { hour12: false }) : '-' }
+  function formatDurationSeconds(sec) {
+    const n = Number(sec)
+    if (!Number.isFinite(n) || n < 0) return '-'
+    if (n < 60) return (n < 10 ? n.toFixed(1) : String(Math.round(n))) + '秒'
+    const total = Math.round(n)
+    const h = Math.floor(total / 3600)
+    const m = Math.floor((total % 3600) / 60)
+    const r = total % 60
+    if (h) return h + '小时' + (m ? m + '分' : '') + (r ? r + '秒' : '')
+    return m + '分' + (r ? r + '秒' : '')
+  }
+  function jobElapsedSeconds(j) {
+    if (!j) return null
+    if (j.elapsed_s !== undefined && j.elapsed_s !== null) return Number(j.elapsed_s)
+    if (j.tela && j.tela.wall_ms !== undefined && j.tela.wall_ms !== null) return Number(j.tela.wall_ms) / 1000
+    if (j.created_at && j.completed_at) return Number(j.completed_at) - Number(j.created_at)
+    if (j.created_at && ['in_progress', 'running', 'queued'].includes(String(jobStatus(j)).toLowerCase())) return Math.max(0, Date.now() / 1000 - Number(j.created_at))
+    return null
+  }
+  function formatJobElapsed(j) { return formatDurationSeconds(jobElapsedSeconds(j)) }
+  function formatStageDurationSeconds(sec) {
+    const n = Number(sec)
+    if (!Number.isFinite(n) || n < 0) return '-'
+    if (n < 60) return n.toFixed(1).replace(/\.0$/, '') + '秒'
+    return formatDurationSeconds(n)
+  }
+  function formatJobStage(j, key) {
+    if (!j) return '-'
+    const ms = j.tela && j.tela[key] !== undefined && j.tela[key] !== null ? j.tela[key] : j[key]
+    if (ms === undefined || ms === null) return '-'
+    return formatStageDurationSeconds(Number(ms) / 1000)
+  }
+  function jobActualFrames(j) {
+    if (!j) return '-'
+    const frames = j.frames !== undefined && j.frames !== null ? j.frames : (j.actual_frames !== undefined && j.actual_frames !== null ? j.actual_frames : (j.tela ? j.tela.frames : null))
+    return frames === undefined || frames === null || frames === '' ? '-' : frames + ' 帧'
+  }
   function capList(m) { return Object.entries(m.capabilities || {}).filter(pair => pair[1]).map(pair => pair[0]) }
 
   onMounted(() => {
@@ -1045,7 +1160,7 @@ function createAppState() {
   })
   onBeforeUnmount(() => clearInterval(timer))
   const videoRequestJson = computed(() => {
-    const payload = { prompt: prompt.value.trim(), size: size.value, seconds: Number(seconds.value), steps: Number(steps.value) }
+    const payload = { prompt: prompt.value.trim(), size: size.value, seconds: Number(seconds.value), ...(steps.value !== '' && steps.value !== null ? { steps: Number(steps.value) } : {}) }
     if (promptNeg.value.trim()) payload.prompt_neg = promptNeg.value.trim()
     const add = (k, v, num) => { if (v !== '' && v !== null && String(v).trim()) payload[k] = num ? Number(v) : String(v).trim() }
     add('seed', seed.value, true); add('model', videoModel.value); add('cfg', videoCfg.value, true)
@@ -1066,5 +1181,5 @@ function createAppState() {
     else { if (videoFirstFrameName.value || videoFirstFrame.value) payload.first_frame = videoFirstFrameName.value || '(data URI)'; if (videoLastFrameName.value || videoLastFrame.value) payload.last_frame = videoLastFrameName.value || '(data URI)' }
     return JSON.stringify(payload, null, 2)
   })
-  return reactive({ collapsed, activeMenu, tab, online, health, healthError, lastCheck, models, refmods, loading, error, query, selected, detail, detailLoading, prompt, promptNeg, size, seconds, steps, seed, videoModel, videoCfg, videoFrames, videoSampler, videoAudio, videoPreview, videoCrf, videoPixFmt, videoCodec, videoPreset, videoWindowFrames, videoWindowOverlap, videoWindowBlend, videoWindowRope, videoFirstFrame, videoLastFrame, videoFirstFrameName, videoLastFrameName, videoFirstFrameFile, videoLastFrameFile, videoFirstFrameOssUrl, videoLastFrameOssUrl, videoRefMode, setVideoRefMode, onFrameFile, clearFrame, videoKeyframeUntil, videoOptions, videoShots, videoPins, videoCustomJson, showVideoAdvanced, videoRequestJson, refFiles, promptTextarea, mentionOpen, mentionQuery, mentionStart, mentionIndex, promptResources, filteredMentionResources, mentionedResources, updateMention, selectMention, onPromptKeydown, removeMention, submitting, submitError, submitResult, jobs, jobsLoading, jobsError, selectedJob, jobDetail, jobError, actionMsg, remixPrompt, remixSize, remixSeconds, remixSteps, remixSeed, remixing, remixError, remixResult, materials, materialsLoading, materialsError, materialConfig, materialQuery, materialUploading, materialType, imagePrompt, imagePromptNeg, imagePromptTextarea, imageMentionOpen, imageMentionQuery, imageMentionStart, imageMentionIndex, imageMaterialCategory, imageSelectedMaterialKeys, imageMaterialCategories, filteredImageMaterials, imagePromptResources, filteredImageMentionResources, mentionedImageResources, updateImageMention, selectImageMention, onImagePromptKeydown, removeImageMention, insertImageMention, removeImageRef, addImageRefToMaterials, addSelectedImageMaterials, prepareImageMentionedPrompt, imageSize, imageCount, imageSteps, imageCfg, imageSeed, imageFormat, imageCompression, imageRefFiles, imageGenerating, imageError, imageResults, imageRequestJson, imageLastRequestJson, editPrompt, editPromptNeg, editSize, editCount, editSteps, editCfg, editSeed, editFormat, editCompression, editImageFiles, editRefFiles, editMaskFile, editMaskInvert, editMaskGrow, editMaskFeather, editDenoise, editOptions, editGenerating, editError, editResults, editRequestJson, editLastRequestJson, menus, api, uploadFileToOss, loadHealth, loadModels, loadJobs, selectMenu, refreshAll, openDetail, onRefFiles, addVideoRefToMaterials, refKind, toggleRefAudio, prepareMentionedPrompt, submitVideo, jobId, jobStatus, openJob, deleteJob, remixJob, goRemix, freeVram, loadMaterials, uploadMaterials, deleteMaterial, copyMaterialUrl, useMaterialAsRef, onImageRefFiles, generateImage, readEditFiles, onEditImageFiles, onEditRefFiles, onEditMaskFile, editImage, uploadImageResultToOss, copyImageOssUrl, materialKind, formatMaterialDate, filteredMaterials, filteredModels, vramPct, loadedModel, detailJson, healthJson, jobJson, jobDone, jobRunning, formatBytes, formatMb, formatDate, capList })
+  return reactive({ collapsed, activeMenu, tab, online, health, healthError, lastCheck, models, refmods, loading, error, query, selected, detail, detailLoading, prompt, promptNeg, size, seconds, steps, seed, videoModel, videoCfg, videoFrames, videoSampler, videoAudio, videoPreview, videoCrf, videoPixFmt, videoCodec, videoPreset, videoWindowFrames, videoWindowOverlap, videoWindowBlend, videoWindowRope, videoFirstFrame, videoLastFrame, videoFirstFrameName, videoLastFrameName, videoFirstFrameFile, videoLastFrameFile, videoFirstFrameOssUrl, videoLastFrameOssUrl, videoRefMode, setVideoRefMode, onFrameFile, clearFrame, videoKeyframeUntil, videoOptions, videoShots, videoPins, videoCustomJson, showVideoAdvanced, videoRequestJson, refFiles, promptTextarea, mentionOpen, mentionQuery, mentionStart, mentionIndex, promptResources, filteredMentionResources, mentionedResources, updateMention, selectMention, onPromptKeydown, removeMention, submitting, submitError, submitResult, jobs, jobsLoading, jobsError, selectedJob, jobDetail, jobError, actionMsg, remixPrompt, remixSize, remixSeconds, remixSteps, remixSeed, remixPromptNeg, remixModel, remixCfg, remixFrames, remixSampler, remixAudio, remixPreview, remixCrf, remixPixFmt, remixCodec, remixPreset, remixWindowFrames, remixWindowOverlap, remixWindowBlend, remixWindowRope, remixKeyframeUntil, remixPins, remixOptions, remixCustomJson, showRemixAdvanced, remixing, remixError, remixResult, materials, materialsLoading, materialsError, materialConfig, materialQuery, materialUploading, materialType, imagePrompt, imagePromptNeg, imagePromptTextarea, imageMentionOpen, imageMentionQuery, imageMentionStart, imageMentionIndex, imageMaterialCategory, imageSelectedMaterialKeys, imageMaterialCategories, filteredImageMaterials, imagePromptResources, filteredImageMentionResources, mentionedImageResources, updateImageMention, selectImageMention, onImagePromptKeydown, removeImageMention, insertImageMention, removeImageRef, addImageRefToMaterials, addSelectedImageMaterials, prepareImageMentionedPrompt, imageSize, imageCount, imageSteps, imageCfg, imageSeed, imageFormat, imageCompression, imageRefFiles, imageGenerating, imageError, imageResults, imageRequestJson, imageLastRequestJson, editPrompt, editPromptNeg, editSize, editCount, editSteps, editCfg, editSeed, editFormat, editCompression, editImageFiles, editRefFiles, editMaskFile, editMaskInvert, editMaskGrow, editMaskFeather, editDenoise, editOptions, editGenerating, editError, editResults, editRequestJson, editLastRequestJson, menus, api, uploadFileToOss, loadHealth, loadModels, loadJobs, selectMenu, refreshAll, openDetail, onRefFiles, addVideoRefToMaterials, refKind, toggleRefAudio, prepareMentionedPrompt, submitVideo, jobId, jobStatus, openJob, deleteJob, remixJob, goRemix, freeVram, loadMaterials, uploadMaterials, deleteMaterial, copyMaterialUrl, useMaterialAsRef, onImageRefFiles, generateImage, readEditFiles, onEditImageFiles, onEditRefFiles, onEditMaskFile, editImage, uploadImageResultToOss, copyImageOssUrl, materialKind, formatMaterialDate, filteredMaterials, filteredModels, vramPct, loadedModel, detailJson, healthJson, jobJson, jobDone, jobRunning, formatBytes, formatMb, formatDate, formatDurationSeconds, jobElapsedSeconds, formatJobElapsed, formatJobStage, jobActualFrames, capList })
 }

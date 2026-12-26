@@ -80,7 +80,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
             <label class='field'><span>画面尺寸（可下拉选择或手输，如 1216x1664）</span><input v-model='s.imageSize' list='image-size-options' placeholder='1216x1664' pattern='[0-9]+x[0-9]+' /><small class='muted'>宽和高都必须是 32 的倍数</small><datalist id='image-size-options'><option value='1024x1024' label='方形 1024x1024'></option><option value='1216x1664' label='竖屏 1216x1664'></option><option value='1664x1216' label='横屏 1664x1216'></option><option value='736x1280' label='竖屏 736x1280'></option><option value='1280x736' label='横屏 1280x736'></option><option value='544x960' label='竖屏 544x960'></option><option value='960x544' label='横屏 960x544'></option></datalist></label>
             <div class='grid2'>
               <label class='field'><span>生成数量</span><select v-model.number='s.imageCount'><option v-for='n in 10' :key='n' :value='n'>{{ n }} 张</option></select></label>
-              <label class='field'><span>质量（步数）</span><select v-model.number='s.imageSteps'><option :value='12'>快速 12</option><option :value='20'>标准 20</option><option :value='30'>精细 30</option></select></label>
+              <label class='field'><span>质量（步数，可选）</span><select v-model.number='s.imageSteps'><option value=''>留空（服务端默认）</option><option :value='12'>快速 12</option><option :value='20'>标准 20</option><option :value='30'>精细 30</option></select></label>
             </div>
             <div class='grid2'>
               <label class='field'><span>CFG（可选）</span><input v-model='s.imageCfg' type='number' step='0.1' placeholder='留空使用默认值' /><small class='muted'>越高越贴合提示词，过高易失真</small></label>

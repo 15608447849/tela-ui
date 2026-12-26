@@ -14,12 +14,15 @@ const s = useAppState()
               <div class='card-top'><h2>{{ s.jobId(j) }}</h2><span class='badge'>{{ s.jobStatus(j) }}</span></div>
               <p class='muted'>{{ j.prompt || '' }}</p>
               <p v-if='j.progress !== undefined' class='muted'>progress {{ j.progress }}%</p>
+              <p class='muted'>生成用时 {{ s.formatJobElapsed(j) }}<span v-if='j.created_at'> · 创建 {{ s.formatDate(j.created_at) }}</span><span v-if='j.completed_at'> · 完成 {{ s.formatDate(j.completed_at) }}</span></p>
+              <p class='muted' style='font-size:12px'>墙钟时间 {{ s.formatJobStage(j, 'wall_ms') }} · DiT 采样阶段 {{ s.formatJobStage(j, 'dit_ms') }} · 解码阶段 {{ s.formatJobStage(j, 'decode_ms') }} · 编码阶段 {{ s.formatJobStage(j, 'encode_ms') }} · 实际帧数量 {{ s.jobActualFrames(j) }}</p>
             </article>
             <div v-if='!s.jobs.length && !s.jobsLoading' class='empty'>暂无任务。先到“视频生成”提交一个任务。</div>
           </section>
           <section class='panel'>
             <template v-if='s.selectedJob'>
               <div class='card-top'><h2>{{ s.selectedJob }}</h2><span class='badge'>{{ s.jobStatus(s.jobDetail) }}</span></div>
+              <p v-if='s.jobDetail' class='muted'>生成用时 {{ s.formatJobElapsed(s.jobDetail) }}<span v-if='s.jobDetail.created_at'> · 创建 {{ s.formatDate(s.jobDetail.created_at) }}</span><span v-if='s.jobDetail.completed_at'> · 完成 {{ s.formatDate(s.jobDetail.completed_at) }}</span></p>
               <video v-if='s.jobDone' class='job-video' controls playsinline :src='"/v1/videos/" + encodeURIComponent(s.selectedJob) + "/content"'></video>
               <img v-else-if='s.jobRunning' class='job-video' alt='preview' :src='"/v1/videos/" + encodeURIComponent(s.selectedJob) + "/preview?t=" + Date.now()' />
               <div class='row'>
